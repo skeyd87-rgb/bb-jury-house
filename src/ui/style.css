@@ -272,6 +272,8 @@ button.bb:disabled { opacity: 0.45; cursor: default; transform: none; }
   background: radial-gradient(ellipse at 50% 30%, #232a52 0%, #0d0f1a 70%);
   display: flex; align-items: center; justify-content: center;
 }
+/* A dialog opened from the title screen (Export, Last Season) must sit above it. */
+body:has(.title-screen) .cinematic { z-index: 21; }
 .title-card { text-align: center; max-width: 560px; padding: 20px; }
 .title-card .eye {
   font-size: 64px; margin-bottom: 10px;
