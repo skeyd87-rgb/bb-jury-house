@@ -394,8 +394,26 @@ async function openOnlineChat(targetId, { opener = null, firstLine = null } = {}
 // Online export: the server builds this player's record and hands it back.
 async function exportOnline() {
   const rec = await room.requestExport();
-  if (!rec?.text) { showToast('This room\'s server cannot export a season yet.', [{ label: 'OK', style: '', onClick: () => {} }]); return; }
+  if (!rec?.text) {
+    const why = rec?.error || 'The room did not send your record. Check your connection and try again.';
+    showToast(why, [{ label: 'OK', style: '', onClick: () => {} }]);
+    return;
+  }
+  // Kept on this device, so it can still be exported from the title screen
+  // after the room closes (the host can end it for everyone).
+  if (rec.full) keepLastRecord(rec.text, rec.filename);
   showExport(rec.text, rec.filename, rec.full ? 'this season' : 'this season so far, as you know it');
+}
+
+// At the finale every player's record is fetched and kept on their own
+// device straight away, so anyone who had not tapped Export before the host
+// ended the session can still export it from the title screen.
+let keptFinaleRecord = null;
+function keepFinaleRecord(t) {
+  const key = (room?.code || '') + ':' + (t?.id || t?.winner || '');
+  if (keptFinaleRecord === key) return;
+  keptFinaleRecord = key;
+  room.requestExport().then((rec) => { if (rec?.text && rec.full) keepLastRecord(rec.text, rec.filename); });
 }
 
 // ---- Online social tools (group chat, house meeting, alliances, diary) ----
@@ -803,7 +821,9 @@ function syncOnlineWorld(game) {
     btns.append(dr);
     const xp = el('button', 'bb', 'Export season');
     xp.title = 'Save or share your record of this season: your conversations, the comps, events and promises';
-    xp.onclick = () => { if (!onlineOverlay && !compRunning) exportOnline(); };
+    // Not blocked by a ceremony card: for anyone but the host those stay up
+    // until the host moves on, so the button used to do nothing for friends.
+    xp.onclick = () => { if (!compRunning) exportOnline(); };
     roomActions.append(xp);
     if (!iAmEvicted()) { // the jury is out of the house
       const ga = el('button', 'bb', 'Form Alliance');
@@ -1319,6 +1339,7 @@ function renderOnlineTurn(game, t) {
     case 'winner': {
       const iWon = t.winner === myEngine;
       if (iWon) confetti();
+      if (myEngine) keepFinaleRecord(t);
       const votes = t.votes.map((v) => `<div class="jury-vote-card"><div><b>${v.jurorName}</b> → <b>${v.voteName}</b><div class="r">"${v.reasoning}"</div></div></div>`).join('');
       const s = t.stats;
       const statsHtml = s ? `
