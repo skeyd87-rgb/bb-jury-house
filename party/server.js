@@ -252,7 +252,9 @@ export class Room extends Server {
   async handleExport(pid, clientVersion = '') {
     const g = this.game;
     const viewer = this.engineForPlayer(pid);
-    if (!g || !viewer) return;
+    // Always answer, or the client waits out its timeout and blames the server.
+    if (!g) return this.sendToPid(pid, { type: 'exportRecord', error: 'This room has no season to export.' });
+    if (!viewer) return this.sendToPid(pid, { type: 'exportRecord', error: 'You are not playing a houseguest in this room, so there is no record of yours to export.' });
     if (!this.tx) this.tx = {};
     if (!this.tx[viewer]) this.tx[viewer] = (await this.ctx.storage.get('tx:' + viewer)) || [];
     const over = this.turn?.kind === 'winner';
@@ -1789,7 +1791,7 @@ export class Room extends Server {
       }
       case 'exportRecord': {
         const pid = this.connToPlayer.get(connection.id);
-        if (pid) await this.handleExport(pid, String(msg.version || '').slice(0, 20).replace(/[^w.-]/g, ''));
+        if (pid) await this.handleExport(pid, String(msg.version || '').slice(0, 20).replace(/[^\w.-]/g, ''));
         return;
       }
       case 'getChatThread': {
