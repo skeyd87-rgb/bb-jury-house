@@ -125,3 +125,12 @@ Headless logic test: open `/test.html` in a browser — runs 60 simulated season
 ## Shipping changes
 
 When work is done, push your claude/* branch and open a pull request to main. Merging runs .github/workflows/deploy.yml, which publishes to GitHub Pages. Never deploy from a session; deploy credentials live only in GitHub.
+
+## Merging and deploying
+
+Merging to `main` is the production deploy, so merge only with Steven's OK in this conversation. Steven doesn't use the GitHub app: never ask him to merge on GitHub; once he approves, merge it yourself with `gh pr merge`.
+
+- **Routine** (content, copy, styling, UI tweaks, app bug fixes, data updates): if Steven says "ship it", "deploy it" or "merge it" in this conversation, merge once all CI checks are green, then confirm the deploy run passed and the live site responds.
+- **Critical** (dependency or framework upgrades; auth, secrets, security rules or permissions; deleting or migrating stored data; anything touching money; workflow, deploy or hosting config; large refactors; changed areas without passing tests; anything you're unsure about): open the PR, wait for CI, report what changed and the risks, and merge only after Steven replies "merge it" for that PR.
+- **Unattended runs** (scheduled tasks, or no reply from Steven in this conversation): never merge. PR only.
+- Never bypass CI, push straight to `main`, or deploy around the workflow. If a deploy fails after a merge, report it with the failing log lines, and revert the PR if the live site is broken.
