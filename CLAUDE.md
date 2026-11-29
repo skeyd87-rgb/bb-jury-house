@@ -128,7 +128,7 @@ When work is done, push your claude/* branch and open a pull request to main. Me
 
 ## Merging and deploying
 
-Merging to `main` is the production deploy, so merge only with Steven's OK in this conversation. Steven doesn't use the GitHub app: never ask him to merge on GitHub; once he approves, merge it yourself with `gh pr merge`.
+Merging to `main` is the production deploy, so merge only with Steven's OK in this conversation. Steven doesn't use the GitHub app: never ask him to merge on GitHub; once he approves, merge it yourself: `gh pr merge` where it works; in a cloud session, where `gh pr` commands are blocked, use another available merge method (the GitHub tools or the GitHub REST API) instead of handing the merge back to him.
 
 - **Routine** (content, copy, styling, UI tweaks, app bug fixes, data updates): if Steven says "ship it", "deploy it" or "merge it" in this conversation, merge once all CI checks are green, then confirm the deploy run passed and the live site responds.
 - **Critical** (dependency or framework upgrades; auth, secrets, security rules or permissions; deleting or migrating stored data; anything touching money; workflow, deploy or hosting config; large refactors; changed areas without passing tests; anything you're unsure about): open the PR, wait for CI, report what changed and the risks, and merge only after Steven replies "merge it" for that PR.
