@@ -8,7 +8,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "replay": "node scripts/live-replay.mjs",
-    "replay:jury": "node scripts/jury-replay.mjs"
+    "replay:jury": "node scripts/jury-replay.mjs",
+    "test": "npm run test:unit && npm run test:sim",
+    "test:unit": "node scripts/betrayal-regression-tests.mjs && node scripts/consistency-regression-tests.mjs && node scripts/deal-regression-tests.mjs && node scripts/grounding-regression-tests.mjs && node scripts/jury-spectator-regression-tests.mjs && node scripts/navigation-regression-tests.mjs && node scripts/promise-regression-tests.mjs",
+    "test:sim": "node scripts/sim.mjs",
+    "test:mp": "node scripts/mp-regression-tests.mjs"
   },
   "dependencies": {
     "partykit": "^0.0.115",
