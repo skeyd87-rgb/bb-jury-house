@@ -26,11 +26,15 @@ export function costOf(usage) {
   return input * PRICE_IN + (usage.output_tokens || 0) * PRICE_OUT;
 }
 
-// Upper-bound cost of a call before it is made: about 3 characters a token
-// (English runs nearer 4, so this over-reserves) plus the full output cap.
+// Upper-bound cost of a call before it is made. A token is at least one byte
+// of UTF-8, so the byte count bounds the input tokens whatever the language
+// (a characters-per-token ratio does not: dense scripts run under one). Plus
+// the full output cap. For English this holds about four times the real cost
+// until the call settles.
+const encoder = new TextEncoder();
 export function estimateCost({ system = '', messages = [], maxTokens = 700 } = {}) {
-  const chars = String(system).length + JSON.stringify(messages).length;
-  return (chars / 3) * PRICE_IN + (Number(maxTokens) || 700) * PRICE_OUT;
+  const bytes = encoder.encode(String(system)).length + encoder.encode(JSON.stringify(messages)).length;
+  return bytes * PRICE_IN + (Number(maxTokens) || 700) * PRICE_OUT;
 }
 
 const today = (now = new Date()) => now.toISOString().slice(0, 10);

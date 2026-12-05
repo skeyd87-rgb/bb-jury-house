@@ -44,6 +44,11 @@ const tests = {
     // 30,000 characters in and a 700-token cap; the real call used 7,500 + 300 tokens.
     assert.ok(estimateCost(call(30000, 700)) > costOf({ input_tokens: 7500, output_tokens: 300 }));
   },
+  'the estimate bounds dense scripts too (Codex review on #11)': () => {
+    // 10,000 CJK characters can be ~10,000+ tokens; 3 UTF-8 bytes each.
+    const req = { system: '漢'.repeat(10000), messages: [], maxTokens: 100 };
+    assert.ok(estimateCost(req) >= costOf({ input_tokens: 20000, output_tokens: 100 }));
+  },
   'cap defaults to $10 and reads DAILY_AI_BUDGET_USD': () => {
     assert.equal(dailyCapUsd({}), 10);
     assert.equal(dailyCapUsd({ DAILY_AI_BUDGET_USD: '2.5' }), 2.5);
@@ -64,7 +69,7 @@ const tests = {
   },
   'a burst of concurrent calls cannot overshoot the cap (Codex review on #9)': async () => {
     const env = fakeEnv({ DAILY_AI_BUDGET_USD: '1' });
-    // Each worst-case call: 120k chars in, 3,000 out = about $0.11.
+    // Each worst-case call: 120k bytes in, 3,000 out = about $0.27.
     const req = call(120000, 3000);
     const settles = await Promise.all(Array.from({ length: 400 }, () => reserve(env, req, day)));
     const admitted = settles.filter(Boolean);
