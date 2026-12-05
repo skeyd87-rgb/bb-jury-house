@@ -2,7 +2,7 @@
 
 A Sims-style 3D social-strategy game in the browser. You are one of nine houseguests in a reality-TV house: win comps, make deals, survive the weekly vote, and win over the jury at the end. The eight other houseguests are original characters voiced by Claude. They remember what you told them, keep or break their promises, and can be caught in a lie. The game engine, not the model, decides what actually happened.
 
-**Play:** https://skeyd87-rgb.github.io/bb-jury-house/ (single player, or **Play Online** with friends using a room code).
+**Play:** https://skeyd87-rgb.github.io/bb-jury-house/ (single player, or **Play with friends** using a room code).
 
 ## Run it locally
 
