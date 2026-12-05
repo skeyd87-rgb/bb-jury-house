@@ -37,6 +37,21 @@ const SEAT_DEFS = [
 ];
 
 // Messages that can change the turn; see runSerial.
+// Run at most `n` async jobs at once (the same pool single player's finale
+// uses): the jury's lines are prepared in the background, and all at once
+// they would run into the per-minute limit.
+function taskPool(n) {
+  let active = 0;
+  const waiting = [];
+  const next = () => {
+    if (active >= n || !waiting.length) return;
+    active++;
+    const { job, resolve, reject } = waiting.shift();
+    job().then(resolve, reject).finally(() => { active--; next(); });
+  };
+  return (job) => new Promise((resolve, reject) => { waiting.push({ job, resolve, reject }); next(); });
+}
+
 const TURN_MESSAGES = new Set([
   'startSeason', 'advanceTurn', 'forceResolve', 'compScore', 'nominate', 'vetoDecision', 'replacement',
   'vote', 'finalCut', 'juryQuestion', 'juryAnswer', 'juryVote', 'claimLiveSeat', 'takeoverResponse',
@@ -766,7 +781,38 @@ export class Room extends Server {
     const finalists = activeIds(g);
     const jurors = g.jury.slice(-7);
     g.juryPhase = { finalists, jurors, idx: 0, votes: [] };
+    this.prefetchJury(finalists, jurors);
     await this.enterJurorQuestion();
+  }
+
+  // The finale used to make every AI call in turn while the house watched a
+  // waiting card: ~28 of them. As in single player, each AI juror's question
+  // and the AI finalists' answers to it are started now, three at a time, and
+  // each card waits only for its own piece. Transient, like the huddle: a
+  // missing or failed piece is simply asked for when its turn comes.
+  prefetchJury(finalists, jurors) {
+    const g = this.game;
+    const run = taskPool(3);
+    const key = this.effectiveApiKey;
+    const pre = { questions: {}, answers: {}, vote: null };
+    this.juryPrefetch = pre;
+    for (const j of jurors) {
+      if (this.isActiveHuman(j)) continue;
+      const q = run(() => serverJurorQuestion(g, j, finalists, key));
+      q.catch(() => {});
+      pre.questions[j] = q;
+      for (const f of finalists) {
+        if (this.isActiveHuman(f)) continue;
+        const a = q.then((qq) => run(() => serverOpponentAnswer(g, f, j, f === finalists[0] ? qq.questionForF1 : qq.questionForF2, key)));
+        a.catch(() => {});
+        pre.answers[`${j}:${f}`] = a;
+      }
+    }
+  }
+
+  async prefetched(promise, make) {
+    if (promise) { try { return await promise; } catch { /* ask again below */ } }
+    return make();
   }
 
   async enterJurorQuestion() {
@@ -781,8 +827,8 @@ export class Room extends Server {
         finalistNames: finalists.map((f) => nameOf(g, f)), waitingOn: [this.humanFor(juror)],
       });
     } else {
-      const q = await serverJurorQuestion(g, juror, finalists, this.effectiveApiKey);
-      await this.beginJurorAnswer(juror, finalists, q.questionForF1, q.questionForF2, q.toneNote);
+      const q = await this.prefetched(this.juryPrefetch?.questions[juror], () => serverJurorQuestion(g, juror, finalists, this.effectiveApiKey));
+      await this.beginJurorAnswer(juror, finalists, q.questionForF1, q.questionForF2, q.toneNote, true);
     }
   }
 
@@ -795,15 +841,20 @@ export class Room extends Server {
     await this.beginJurorAnswer(t.juror, t.finalists, q, q, 'measured');
   }
 
-  async beginJurorAnswer(juror, finalists, qF1, qF2, toneNote) {
+  async beginJurorAnswer(juror, finalists, qF1, qF2, toneNote, aiAsked = false) {
     const g = this.game;
     const [f1, f2] = finalists;
     const answers = {};
     const waitingOn = [];
+    const ai = [];
     for (const [fid, q] of [[f1, qF1], [f2, qF2]]) {
-      if (this.isActiveHuman(fid)) waitingOn.push(this.humanFor(fid));
-      else answers[fid] = (await serverOpponentAnswer(g, fid, juror, q, this.effectiveApiKey)).reply;
+      if (this.isActiveHuman(fid)) { waitingOn.push(this.humanFor(fid)); continue; }
+      // A prefetched answer was given to the AI juror's own question; a
+      // person's question is new, so both AI finalists answer it at once.
+      const pre = aiAsked ? this.juryPrefetch?.answers[`${juror}:${fid}`] : null;
+      ai.push(this.prefetched(pre, () => serverOpponentAnswer(g, fid, juror, q, this.effectiveApiKey)).then((a) => { answers[fid] = a.reply; }));
     }
+    await Promise.all(ai);
     this.turn = {
       kind: 'jury_answer', juror, jurorName: nameOf(g, juror), finalists,
       questions: { [f1]: qF1, [f2]: qF2 }, toneNote, answers, waitingOn,
@@ -831,6 +882,14 @@ export class Room extends Server {
     const t = this.turn;
     const [f1, f2] = t.finalists;
     if (g.juryPhase) (g.juryPhase.qa ||= {})[t.juror] = { questionForF1: t.questions[f1], questionForF2: t.questions[f2], f1Answer: t.answers[f1], f2Answer: t.answers[f2] };
+    // An AI juror starts deciding while the house reads the answers.
+    if (!this.isActiveHuman(t.juror)) {
+      this.juryPrefetch ||= { questions: {}, answers: {}, vote: null };
+      const qa = { questionForF1: t.questions[f1], questionForF2: t.questions[f2], f1Answer: t.answers[f1], f2Answer: t.answers[f2] };
+      const vote = serverJurorVote(g, t.juror, t.finalists, qa, this.effectiveApiKey);
+      vote.catch(() => {});
+      this.juryPrefetch.vote = { juror: t.juror, promise: vote };
+    }
     await this.setTurn({
       kind: 'jury_answer_result', juror: t.juror, jurorName: t.jurorName, finalists: t.finalists,
       questions: t.questions, answers: t.answers, toneNote: t.toneNote,
@@ -850,7 +909,9 @@ export class Room extends Server {
       });
     } else {
       const qa = { questionForF1: t.questions?.[t.finalists[0]], questionForF2: t.questions?.[t.finalists[1]], f1Answer: t.answers[finalists[0]], f2Answer: t.answers[finalists[1]] };
-      const v = await serverJurorVote(g, juror, finalists, qa, this.effectiveApiKey);
+      const pre = this.juryPrefetch?.vote?.juror === juror ? this.juryPrefetch.vote.promise : null;
+      if (this.juryPrefetch) this.juryPrefetch.vote = null;
+      const v = await this.prefetched(pre, () => serverJurorVote(g, juror, finalists, qa, this.effectiveApiKey));
       await this.recordJurorVote(juror, finalists, v.vote, v.reasoning);
     }
   }
@@ -872,6 +933,7 @@ export class Room extends Server {
 
   async finishJury() {
     const g = this.game;
+    this.juryPrefetch = null;
     const { finalists, votes } = g.juryPhase;
     let a = 0, b = 0;
     for (const v of votes) if (v.vote === finalists[0]) a++; else b++;
