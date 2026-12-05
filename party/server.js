@@ -6,6 +6,8 @@ import { rememberExchange } from '../src/game/knowledge.js';
 // Client connects with party name "room" (kebab of the `Room` DO binding).
 
 import { Server, routePartykitRequest } from 'partyserver';
+import { underBudget, recordSpend } from './budget.js';
+import { setSharedKeyBudget } from './ai.js';
 import { CAST, PLAYER_ID } from '../src/game/cast.js';
 import { newGame, activeIds, activeNpcIds, nameOf, logEvent, transcriptEntry } from '../src/game/state.js';
 import { buildSeasonRecord, recordFilename } from '../src/game/record.js';
@@ -44,6 +46,13 @@ export class Room extends Server {
   constructor(ctx, env) {
     super(ctx, env);
     this.roomEnv = env;
+    // Calls a room makes with the operator's shared key count against the
+    // same daily cap as /api/chat. A host's own key is not metered.
+    setSharedKeyBudget(env.ANTHROPIC_API_KEY ? {
+      key: env.ANTHROPIC_API_KEY,
+      allow: () => underBudget(env),
+      record: (usage) => recordSpend(env, usage),
+    } : null);
     this.state = null;
     this.game = null;
     this.turn = null; // current interactive turn (comp/nominate/vote/etc.)
@@ -2121,6 +2130,10 @@ async function handleApiChat(request, env) {
     }
   }
 
+  // Daily spend cap on the shared key (party/budget.js). 503 is the client's
+  // "no server key" path: it goes to the offline writer without retrying.
+  if (!(await underBudget(env))) return jsonResponse({ error: 'daily_budget' }, 503, origin);
+
   let body;
   try {
     body = await request.json();
@@ -2151,6 +2164,7 @@ async function handleApiChat(request, env) {
   }
   if (!res.ok) return jsonResponse({ error: 'upstream', status: res.status }, 502, origin);
   const data = await res.json();
+  await recordSpend(env, data.usage);
   const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
   return jsonResponse({ text }, 200, origin);
 }
@@ -2164,7 +2178,19 @@ export class RateLimiter {
     this.windowStart = 0;
   }
   async fetch(request) {
-    const limit = Number(new URL(request.url).searchParams.get('limit')) || 30;
+    const url = new URL(request.url);
+    // Running dollar total for one day's shared-key spend (party/budget.js).
+    // Persisted, so a restarted instance does not forget what was spent.
+    if (url.pathname === '/spend') {
+      let spent = (await this.state.storage.get('spent')) || 0;
+      const add = Number(url.searchParams.get('add')) || 0;
+      if (add > 0) {
+        spent += add;
+        await this.state.storage.put('spent', spent);
+      }
+      return new Response(JSON.stringify({ spent }), { headers: { 'content-type': 'application/json' } });
+    }
+    const limit = Number(url.searchParams.get('limit')) || 30;
     const now = Date.now();
     if (now - this.windowStart > 60000) {
       this.windowStart = now;

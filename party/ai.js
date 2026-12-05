@@ -15,7 +15,15 @@ import { extractJson } from '../src/ai/claude.js';
 
 const MODEL = 'claude-sonnet-5';
 
+// Set by the room (party/server.js): the operator's shared key and its daily
+// cap. Calls made with that key are refused once the cap is reached, which
+// every caller below already treats as "use the offline engine".
+let sharedKeyBudget = null;
+export function setSharedKeyBudget(b) { sharedKeyBudget = b; }
+
 async function callClaude(apiKey, system, messages, maxTokens = 600, temperature = 1.0) {
+  const metered = sharedKeyBudget && apiKey === sharedKeyBudget.key;
+  if (metered && !(await sharedKeyBudget.allow())) throw new Error('daily AI budget reached');
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     signal: AbortSignal.timeout(20000),
@@ -26,6 +34,7 @@ async function callClaude(apiKey, system, messages, maxTokens = 600, temperature
   });
   if (!res.ok) throw new Error('claude ' + res.status);
   const data = await res.json();
+  if (metered) await sharedKeyBudget.record(data.usage);
   return (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
 }
 
