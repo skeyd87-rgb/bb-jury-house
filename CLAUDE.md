@@ -61,6 +61,8 @@ Headless logic test: open `/test.html` in a browser — runs 60 simulated season
 
 ## Invariants to preserve
 
+- **Single player and online are one game.** A feature, rule or comp lands in both modes in the same PR, or the PR says which mode it skips and why. Engine code (`src/game/`, `src/ai/`) is shared; the drift happens in the two directors (`main.js` single player vs. `renderOnlineTurn`/`party/server.js`) and in a worker left undeployed.
+
 - **A houseguest does what they said they would, unless something changed their mind.** `scripts/consistency-regression-tests.mjs` pins it. The HoH's nominations are rolled ONCE per week into `g.nomPlan` (`nominationPlan` in season.js) the first time anything reads them; `decideNominations`, overheard huddles and the houseguest's own prompt (`describeDecisions`) all read that plan. It moves only against its `basis` (how the HoH felt about everyone when it was made): `SWAY_OFF` spares a nominee, `SWAY_ON` brings an outsider in. Never compare against the roll itself — the roll can pass over a stronger candidate, and that made the plan flip on the second read. A houseguest's sincere commitment arrives as `effects.npcPromise` and is stored as an ordinary promise with the houseguest as `from`, which the desire functions already honour by loyalty.
 - **A houseguest may only hold a betrayal against the player if one happened.** `scripts/betrayal-regression-tests.mjs` pins each way the engine used to manufacture one; run it after touching `social.js`, `season.js`, `fallback.js` or `describeNpcMind`. The rules behind it:
   - A safety promise protects a name only when that name is the *object* of the protection (`isProtectedInText`), never just because it appears in the sentence.
@@ -91,7 +93,7 @@ Headless logic test: open `/test.html` in a browser — runs 60 simulated season
 - The guided first week (`src/ui/coach.js`, both modes) shows one Producer's note per free-roam phase in week 1, plus one when the jury starts, as a toast, never over another toast, a cinematic or a chat. Single player remembers what it showed in `g.coachSeen`; online reads the room snapshot for the viewer's engine id and keeps its seen-list in localStorage (`bbjury.coach.<code>`), never in game state. Tips switch off in Menu → Tips (localStorage `bbjury.tips`).
 - **Online, "human" means connected.** A claimed seat whose player is offline is played by the AI in every respect, conversation included: server code that decides who answers or acts must use `isActiveHuman`, not `isHuman` (which only says the seat was ever claimed); the client equivalent is `seatOffline()`. An offline seat can be reclaimed by another connection only with a seated online player's approval (`takeoverRequest` / `takeoverResponse`), or freely when nobody else is online.
 - Room identity is per room code (`bbjury.roomIds` in room.js): each room issues its own token for a player id, so one shared slot gets overwritten by the next room joined.
-- The room server is a separate Cloudflare Worker (`npx wrangler deploy`), not part of the GitHub Pages deploy. Anything under `src/game/` or `party/` reaches online games only after that redeploy. The client must keep working against an older server: treat `game.houseRead` and `game.huddle` as optional.
+- The room server is a separate Cloudflare Worker. `.github/workflows/deploy-worker.yml` redeploys it on every merge to `main`, alongside the Pages deploy, so single player and online ship together (needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets; without them it skips with a warning and online keeps the old server). Check that run after a merge that touches `src/game/`, `src/ai/` or `party/`. The client must keep working against an older server: treat `game.houseRead` and `game.huddle` as optional.
 
 - Diary Room must have **zero** game-state side effects. It writes its own text to `g.diary` and to the season transcript (`g.transcript`, kind `diary`) and nothing else.
 - **The season record** (`src/game/record.js`, exported through `src/ui/export.js`) is built from the save alone. Anything a player might later need to show someone — a line of dialogue, a game notice in a chat, the finale — has to be written to the save when it happens: dialogue through `logLine` (state.js; `g.threads` is capped at 24 lines per houseguest for prompts and is NOT the record), the finale into `g.finale`. Each houseguest line carries whether the AI or the offline writer produced it.
@@ -131,7 +133,7 @@ Headless logic test: open `/test.html` in a browser — runs 60 simulated season
 
 ## Shipping changes
 
-When work is done, push your claude/* branch and open a pull request to main. Merging runs .github/workflows/deploy.yml, which publishes to GitHub Pages. Never deploy from a session; deploy credentials live only in GitHub.
+When work is done, push your claude/* branch and open a pull request to main. Merging runs .github/workflows/deploy.yml, which publishes to GitHub Pages, and deploy-worker.yml, which redeploys the room server. Never deploy from a session; deploy credentials live only in GitHub.
 
 ## Merging and deploying
 
