@@ -2,14 +2,15 @@
 // (the player's performance score). Rendered as DOM overlays.
 
 export { COMP_TYPES, COMP_NAMES, randomCompType } from './competition-catalog.js';
-import { memoryComp, orderComp, circuitComp } from './new-comps.js';
+import { memoryComp, orderComp } from './new-comps.js';
 import { pourComp, oddComp, steadyComp } from './more-comps.js';
 
 export function runComp(type, root) {
   if (type === 'timing') return timingComp(root);
   if (type === 'count' || type === 'memory') return memoryComp(root); // older online turns migrate safely
-  if (type === 'order') return orderComp(root);
-  if (type === 'circuit') return circuitComp(root);
+  // Power Grid was retired in 0.7.0; a server that has not been redeployed
+  // can still roll it, so it plays as Stack Order.
+  if (type === 'order' || type === 'circuit') return orderComp(root);
   if (type === 'pour') return pourComp(root);
   if (type === 'odd') return oddComp(root);
   if (type === 'steady') return steadyComp(root);

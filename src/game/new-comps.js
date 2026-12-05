@@ -73,19 +73,3 @@ export function orderComp(root) {
     }
   });
 }
-
-export function circuitComp(root) {
-  return new Promise(resolve => {
-    const {box,board,status}=stage(root,'POWER GRID','Light every panel. Each switch flips itself and its up/down/left/right neighbors. Solve it within 40 seconds.');
-    board.classList.add('circuit-board'); let cells=Array(9).fill(true), moves=0, active=false, began, timer;
-    function flip(i) { const x=i%3,y=Math.floor(i/3); for(const [dx,dy] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]) {const nx=x+dx,ny=y+dy;if(nx>=0&&nx<3&&ny>=0&&ny<3)cells[ny*3+nx]=!cells[ny*3+nx];} }
-    // Scramble a solved board through legal moves, guaranteeing a solution.
-    const switches=[...Array(9).keys()]; for(let i=8;i>0;i--){const j=Math.floor(Math.random()*(i+1));[switches[i],switches[j]]=[switches[j],switches[i]];}
-    switches.slice(0,5).forEach(flip);
-    const buttons=cells.map((_,i)=>tile('',()=>{if(!active)return;flip(i);moves++;paint();if(cells.every(Boolean))finish(true);})); board.append(...buttons);
-    const start=tile('Power on',()=>{start.disabled=true;active=true;began=performance.now();paint();timer=setInterval(()=>{const left=Math.max(0,40-(performance.now()-began)/1000);status.textContent=`${left.toFixed(0)}s · ${moves} switches`;if(!left)finish(false);},100);}); box.append(start);
-    function paint(){buttons.forEach((b,i)=>{b.textContent=cells[i]?'ON':'OFF';b.classList.toggle('lit',cells[i]);b.disabled=!active;b.setAttribute('aria-label',`Panel ${i+1}, ${cells[i]?'on':'off'}`);});}
-    function finish(solved){if(!active)return;active=false;clearInterval(timer);paint();const elapsed=(performance.now()-began)/1000;const score=solved?Math.max(70,100-Math.max(0,moves-5)*2-elapsed*.25):Math.round(cells.filter(Boolean).length/9*55);status.textContent=solved?'Grid restored!': 'Time up';setTimeout(()=>{box.remove();resolve(Math.round(score));},850);}
-    paint();status.textContent='Study the grid, then power on.';
-  });
-}
