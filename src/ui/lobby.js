@@ -137,7 +137,7 @@ export function showLobby(room, initialState, { onStart, onLeave }) {
 
     // Copy-invite: puts a ready-to-paste message on the clipboard.
     const gameUrl = location.href.split('#')[0].split('?')[0];
-    const invite = `Join my Big Brother house! 👁️\nGo to ${gameUrl}\nTap "Play Online" and enter room code: ${state.code}`;
+    const invite = `Join my Big Brother house! 👁️\nGo to ${gameUrl}\nTap "Play with friends" and enter room code: ${state.code}`;
     const inviteBtn = el('button', 'bb primary sm', '📋 Copy Invite');
     inviteBtn.style.margin = '4px auto 0';
     inviteBtn.onclick = async () => {

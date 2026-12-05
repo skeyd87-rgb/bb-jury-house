@@ -1,125 +1,79 @@
-# Playing BB Jury House Online — Setup & Session Guide
+# Playing BB Jury House Online
 
-## 1. One-time setup (you, the host/operator)
+A season with friends: each person plays one houseguest, the AI plays the rest. Everyone needs a browser and the game link. Nothing to install.
 
-The game is already deployed and live — nobody else needs to install anything.
+## 1. Before anyone joins (host, one time)
 
-- **Client:** GitHub Pages, auto-deploys from `main`.
-- **Server:** Cloudflare Worker at `bb-jury-house.skeyd87.workers.dev`.
+The game and the room server are already live:
 
-**Optional but recommended — turn on AI for everyone with zero setup per player:**
+- **Game:** GitHub Pages, deployed from `main`.
+- **Room server + AI:** the Cloudflare Worker at `bb-jury-house.skeyd87.workers.dev`. Redeploy it with `npx wrangler deploy` (Node 22.12+) after any change under `party/` or `src/game/`.
 
-```powershell
-npx wrangler secret put ANTHROPIC_API_KEY
-```
+The AI runs on the operator's Anthropic key (`npx wrangler secret put ANTHROPIC_API_KEY`). Spending on it is capped at **$10 a day** (`DAILY_AI_BUDGET_USD`, resets at 7 PM Eastern). Past the cap, or with no key set, the built-in offline writer voices the houseguests and the game carries on.
 
-Paste your Anthropic key when prompted. Once set, every single-player game *and*
-every multiplayer room automatically gets Claude-powered houseguests — no
-player, ever, on any device, has to paste in a key (there's no key field in the
-app at all). If you skip this, the game still works fine — a built-in offline
-dialogue engine covers AI houseguests instead. A tiny dot in the top-left
-corner of the screen shows which mode is active: green means Claude is
-answering, gray means the offline engine has taken over for that reply.
+The dot on the status chip (top right) says who wrote the last line: **green** means the AI, **amber** means the AI answered but its line was refused by the fact-check so the offline writer stepped in, and **grey** means the AI couldn't be reached.
 
-## 2. Hosting a session
+## 2. Getting everyone into a room
 
-1. Whoever hosts opens the game and clicks **Play Online with Friends**.
-2. Click **Host New House**. You'll land in a lobby with a room code like `BB-XY4Q`.
-3. Click **Copy Invite** — this puts a ready-to-paste message (with the link and
-   code) on your clipboard. Send it to your group via text/Discord/whatever.
-4. Everyone else opens the game, clicks **Play Online with Friends → Join with
-   Code**, types their name and the room code, and lands in the same lobby.
+1. Open the game and choose **Play with friends ↗** on the title screen.
+2. The host clicks **＋ Host New House** and lands in a lobby with a code like `BB-XY4Q`.
+3. The host clicks **📋 Copy Invite** and sends it in the group chat. It has the link and the code.
+4. Everyone else opens the link, chooses **Play with friends ↗**, types the code and clicks **→ Join with Code**.
 
-## 3. Seating
+Rooms you've been in show up under **Rejoin a recent session**: one tap, no typing.
 
-- There are 9 seats: the 8 established houseguests (Marcus, Rae, Zoe, Flynn,
-  Gus, Tessa, Nash, Bev) plus one **Newcomer** seat.
-- Anyone can claim any open seat by tapping **Claim**. Whoever you are, you
-  play as that seat's houseguest.
-- **If you claim Newcomer**, you get to name your own houseguest — a "Rename"
-  box appears on your seat card once you've claimed it, exactly like naming
-  your character in single-player.
-- **Unclaimed seats are played by AI** for the whole season — you don't need
-  a full 9 people. Even a 2-person game works (everyone else is AI).
-- If more than 9 people show up, extras who don't grab a seat automatically
-  become **spectators** once the host starts — they watch the house from a
-  free-floating camera and can't act, but they see everything live.
-- **Joining after the season already started?** You'll land as a spectator
-  too — but if any houseguest is still active and nobody's claimed them yet,
-  a **🎮 Take Over a Houseguest** button appears. Pick one and you're playing
-  them from that moment on (AI covered whatever happened before you joined).
-- The host can set the **social phase length** (5 min to 2 hours) — this is
-  how long each free-roam window lasts before the timer auto-advances (see
-  §5). Good for a same-room game night (5–10 min) vs. an async group-chat-style
-  game played over a day (1–2 hours).
-- Whoever created the room is the **host** — only they can start the season,
-  and only they see the "Continue ▶" button on result screens (see §5).
+## 3. The lobby
 
-## 4. Starting the season
+- There are **9 seats**, the 8 cast houseguests plus one **Newcomer**. Tap **Claim** on any open seat.
+- Once you've claimed a seat you can **rename** that houseguest, whichever seat it is. **Leave seat** gives it back.
+- **Unclaimed seats are played by the AI** all season. Two people is a fine game.
+- More than 9 people? Whoever has no seat watches as a **spectator**.
+- **Host only:** pick the **Social phase length** (5 min to 2 hours), then **▶ Start the Season**. You need at least one claimed seat.
+- **Host only:** **🛑 End Session for Everyone** closes the room for good.
 
-Once at least one seat is claimed, the host clicks **▶ Start the Season**.
-From here the game plays exactly like single-player, except every human-played
-houseguest is controlled by whoever claimed that seat, and AI covers the rest.
+## 4. How a week runs
 
-## 5. How a live session actually plays out
+Week 1 opens with a **The House Is Ready** screen that lists who's connected. The host presses **▶ Start the Week** once everyone's in.
 
-Each week cycles through the same phases as single-player:
+Each week then runs: **HoH comp → free roam → nominations → free roam → veto comp → free roam → veto ceremony → (replacement, if the veto is used) → campaigning → live eviction.**
 
-**Intro → HoH Comp → Social → Nominations → Social → Veto Comp → Social →
-Veto Ceremony → (Replacement if used) → Campaigning → Eviction → next week.**
+**The only clock is in free roam.** The house moves as one, and the AI never acts for someone who's connected:
 
-- **Comps:** if you're in the comp, you get a "Compete!" button and play the
-  actual mini-game (timing/count/reaction). Everyone not competing just waits.
-- **Nominations / Veto / Eviction:** only the HoH, veto holder, or voters (as
-  applicable) get an action prompt. Everyone else sees a "waiting on X" card.
-- **Social phases (free-roam):** no modal — walk the house, tap a houseguest
-  to talk 1-on-1, or use the persistent buttons (bottom-right) for:
-  - **🎥 Diary Room** — private, zero effect on the game.
-  - **🤝 Form Alliance** — invite specific people; each decides individually.
-  - **💬 Group Talk** — pull 2–4 people into a shared conversation everyone in
-    it can see and reply to live (human or AI). Type `/whisper <name> <msg>`
-    inside a group to say something privately to one member — everyone else
-    in the group notices you whispered, even though they can't read it.
-  - **📢 House Meeting** — same as Group Talk but with the whole house.
-  - **🚪 Leave** — steps away; AI takes over your seat until you rejoin with
-    the same room code (see §6).
-  - The host has a **▶ Continue** button to advance past the current free-roam
-    window whenever they're ready (e.g. "▶ Nominations").
-- **Result screens** (comp results, nomination reveal, veto ceremony, eviction
-  reveal, etc.) are shown to everyone; only the **host** can click Continue to
-  move to the next phase.
-- **Jury phase (final 7 evicted onward):** evicted players join the jury and
-  can no longer act, but rejoin at the finale to question the finalists and
-  vote — human jurors type their own question and cast their own vote with
-  reasoning; AI jurors do the same via the engine.
-- **Timers:** every action has a countdown shown at the top of the screen
-  (based on the host's chosen social-phase length). If it runs out before
-  everyone acts, AI automatically covers whoever hasn't. The host can also
-  force this early with **⏩ Skip waiting** if someone's clearly AFK.
+| Part of the week | What happens |
+|---|---|
+| **Free roam** | Runs for the host's social phase length. The strap at the top says which window it is. The host can end it early (**▶ Nominations**, **▶ Veto Comp**, **▶ Live Eviction**). |
+| **Comps** | Players in the comp get **Compete!** and play the mini-game. The comp waits for everyone. The host can press **⏹ End comp now**, and anyone who hasn't played scores 0. |
+| **Decisions** (nominations, veto, replacement, votes) | Only the person deciding gets the prompt. Everyone else sees who the house is waiting on. These wait for that person. |
+| **Result screens** | Everyone sees them. Only the host has **Continue ▶**. |
 
-## 6. Dropping in and out mid-season
+**Eviction votes are secret, as on the show.** The reveal reads the count ("One vote to evict Marcus"), never who cast which ballot. Houseguests only know their own vote, unless the vote was unanimous.
 
-- Click **🚪 Leave** any time (even mid-comp or mid-ceremony) — AI immediately
-  takes over your seat so the game never stalls.
-- To come back, just reopen the game, click **Join with Code**, and enter the
-  **same room code**. You'll be reunited with your original seat automatically.
-- If your connection just drops (phone locks, wifi hiccups, tab closes), the
-  game shows a "Reconnecting…" screen and retries on its own; AI covers your
-  seat in the meantime exactly the same way.
+## 5. Free roam: what you can do
 
-## 7. Winning
+Walk the house and tap a houseguest to talk 1-on-1. A person replies themselves; an AI houseguest replies in character and remembers it.
 
-At the finale, the jury questions and votes on the Final 2 live (see §5), and
-a season summary (comp wins, promises kept/broken, eviction order, alliances
-formed) is shown to everyone before returning to the title screen.
+- **People overhear.** If an AI houseguest is within earshot, the chat says so. **Go somewhere private** walks the two of you somewhere nobody can hear.
+- **Houseguests come to you.** An AI houseguest may walk over with something to say. Their nameplate shows **→ YOU**.
+- **Huddles.** Two AI houseguests sometimes talk privately. Stand close enough and you'll hear what they said, but get too close and they'll spot you, which costs trust.
+- **House Read** shows where you stand with everyone, how the vote is leaning, and what you've overheard. It only shows what you'd actually know.
+- **Social menu:** **Form Alliance** (each person accepts or declines), **Group Talk** (pick 2 to 4 others; type `/whisper <name> <msg>` for a private aside that the others notice), **House Meeting** (the whole house, gathered in one spot on every screen).
+- **Diary Room:** private, and never changes the game.
+- **Room menu:** **Export season** saves your own record of the season (your conversations, comps, events and promises; everything once the season ends), plus **Music**, **Leave Room**, and for the host, **End Session**.
 
-## 8. Good formats to try
+## 6. Dropping out and coming back
 
-- **Same-room game night:** everyone on their own phone/laptop in the same
-  room, 5–10 min social phases, play a full season in an evening.
-- **Async "workday" game:** 1–2 hour social phases, everyone checks in
-  between other things over a day or two — nobody has to be online at the
-  same moment except to act when it's their turn (which the timer/AI-cover
-  makes optional anyway).
-- **Mixed human/AI house:** 2–4 real players claiming a few seats, AI filling
-  the rest — a lighter-weight way to try it with a small group.
+- **Leave Room** any time, even mid-comp. The AI plays your houseguest while you're gone, including their conversations.
+- If your connection just drops (phone locks, Wi-Fi blips), the game shows **Reconnecting…** and retries by itself.
+- **To come back**, open the game and tap the room under **Rejoin a recent session** (or type the code). You get your seat back.
+- **New phone or cleared browser?** You'll come in as a new arrival. Use **Reclaim a houseguest** (or **Take Over** if you're spectating) and pick yours. Another player who's online confirms it's you. If nobody else is online, you get it straight away.
+- **Joined after the season started?** You land as a spectator. **🎮 Take Over a Houseguest** lets you take any houseguest nobody's playing, from that moment on.
+
+## 7. Jury and finale
+
+Every evicted houseguest joins the jury and watches the rest of the season. At the finale each juror questions the finalists (people type their own questions and answers) and then votes. AI jurors judge from what they knew when they were evicted. The winner screen has **Export season** for everyone.
+
+## 8. Formats that work
+
+- **Game night:** everyone in one room on their own phone or laptop, 5 to 10 minute social phases. A full season in an evening.
+- **Slow-burn:** 1 to 2 hour social phases over a day or two. Decisions and comps wait for the person, so check in when your phone buzzes in the group chat.
+- **Small house:** 2 to 4 people, AI filling the rest. The easiest way to try it.
