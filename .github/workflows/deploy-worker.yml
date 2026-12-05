@@ -1,10 +1,12 @@
-name: Deploy room server (Cloudflare Worker)
+name: Deploy game + room server (Cloudflare Worker)
 
-# The room server and the Pages site ship from the same merge, so single
-# player (Pages) and online play (this Worker) can never drift apart. Needs two
+# One Worker serves everything: the website (the Vite build in dist/, through
+# wrangler.toml [assets]), the online room server and the /api/chat AI proxy.
+# Single player and online therefore always ship together, and the site does
+# not depend on GitHub Pages, so the repository can be private. Needs two
 # repository secrets: CLOUDFLARE_API_TOKEN (the "Edit Cloudflare Workers"
-# template) and CLOUDFLARE_ACCOUNT_ID. Without them the job skips with a
-# warning instead of failing every merge.
+# template) and CLOUDFLARE_ACCOUNT_ID. Without them the job fails loudly: the
+# website now ships only through this job.
 
 on:
   push:
@@ -21,33 +23,36 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    env:
-      HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
     steps:
       - name: Check for Cloudflare secrets
-        if: env.HAS_TOKEN != 'true'
-        run: echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID not set; the room server was NOT redeployed."
+        env:
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID not set; nothing was deployed."
+            exit 1
+          fi
       - uses: actions/checkout@v4
-        if: env.HAS_TOKEN == 'true'
       - uses: actions/setup-node@v4
-        if: env.HAS_TOKEN == 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-        if: env.HAS_TOKEN == 'true'
+      - run: npm run build
       - name: Deploy
-        if: env.HAS_TOKEN == 'true'
         run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Smoke check
-        if: env.HAS_TOKEN == 'true'
         run: |
-          for i in 1 2 3 4 5; do
-            body=$(curl -fsS https://bb-jury-house.skeyd87.workers.dev/ || true)
-            [ "$body" = "BB Jury House room server" ] && { echo "Worker is up"; exit 0; }
+          base=https://bb-jury-house.skeyd87.workers.dev
+          for i in 1 2 3 4 5 6; do
+            server=$(curl -fsS "$base/health" || true)
+            page=$(curl -fsS "$base/" || true)
+            if [ "$server" = "BB Jury House room server" ] && echo "$page" | grep -q '<script'; then
+              echo "Site and room server are up"; exit 0
+            fi
             sleep 5
           done
-          echo "::error::Worker did not answer after deploy"; exit 1
+          echo "::error::Site or room server did not answer after deploy"; exit 1

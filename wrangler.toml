@@ -3,6 +3,14 @@ main = "party/server.js"
 compatibility_date = "2024-11-01"
 compatibility_flags = ["nodejs_compat"]
 
+# The website itself (the Vite build in dist/) is served by this same Worker, so
+# the game no longer needs GitHub Pages and the repository can stay private.
+# A request that matches a built file gets the file; everything else
+# (/api/chat, /parties/room/...) runs the Worker. Build before deploying:
+# `npm run build && npx wrangler deploy`.
+[assets]
+directory = "./dist"
+
 # The room is a Durable Object. Client connects with party name "room"
 # (kebab-case of the "Room" binding).
 [[durable_objects.bindings]]

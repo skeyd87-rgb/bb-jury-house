@@ -2,7 +2,7 @@
 
 A Sims-style 3D social-strategy game in the browser. You are one of nine houseguests in a reality-TV house: win comps, make deals, survive the weekly vote, and win over the jury at the end. The eight other houseguests are original characters voiced by Claude. They remember what you told them, keep or break their promises, and can be caught in a lie. The game engine, not the model, decides what actually happened.
 
-**Play:** https://skeyd87-rgb.github.io/bb-jury-house/ (single player, or **Play with friends** using a room code).
+**Play:** https://bb-jury-house.skeyd87.workers.dev/ (single player, or **Play with friends** using a room code).
 
 ## Run it locally
 
@@ -29,8 +29,8 @@ Both run in CI on every pull request. `npm run replay` and `npm run replay:jury`
 
 | Part | Where | How |
 |---|---|---|
-| Game client | GitHub Pages | Merging to `main` runs `.github/workflows/deploy.yml` |
-| Room server + AI proxy | Cloudflare Worker `bb-jury-house` | `npx wrangler deploy` by hand; not part of the Pages deploy |
+| Game client | Cloudflare Worker `bb-jury-house` (static assets) | Merging to `main` runs `.github/workflows/deploy-worker.yml` |
+| Room server + AI proxy | Same Worker | Same workflow, same merge |
 
 The worker holds the shared Anthropic key (`wrangler secret put ANTHROPIC_API_KEY`). Spend on it is capped per day by `DAILY_AI_BUDGET_USD` (default $10). Past the cap, the houseguests fall back to the offline writer until midnight UTC.
 

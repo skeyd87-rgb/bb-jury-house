@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
 import PartySocket from 'partysocket';
 
 const HOST = '127.0.0.1:8787';
@@ -24,6 +25,8 @@ async function waitForWorker() {
 }
 
 function startWorker() {
+  // wrangler.toml serves the site from dist/ and refuses to start without it.
+  mkdirSync('dist', { recursive: true });
   if (process.platform === 'win32') {
     return spawn(
       'cmd.exe',
