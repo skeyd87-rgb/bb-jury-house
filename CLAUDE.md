@@ -4,6 +4,8 @@
 
 Design spec: [docs/specs/2026-07-03-bb-jury-house-design.md](docs/specs/2026-07-03-bb-jury-house-design.md)
 
+AGENTS.md is a pointer to this file; keep all agent instructions here. Each version bump gets a `docs/releases/<version>.md`.
+
 ## Commands
 
 ```powershell
