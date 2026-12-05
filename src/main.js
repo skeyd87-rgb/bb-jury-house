@@ -2078,7 +2078,11 @@ async function groupChatFlow(presetIds = null) {
   });
   if (!picked || picked.length < 2) return;
 
-  for (const id of picked) world.summonNpc(id);
+  // A house meeting gathers the whole house in the living room, as online
+  // does (syncOnlineMeeting) and as a ceremony does, and holds it there until
+  // the meeting ends. A smaller group just walks over to you.
+  if (isHouseMeeting) world.beginStage(activeIds(g));
+  else for (const id of picked) world.summonNpc(id);
   const history = [];
   const names = isHouseMeeting ? 'THE WHOLE HOUSE' : picked.map((id) => nameOf(g, id)).join(', ');
   if (isHouseMeeting) {
@@ -2144,6 +2148,7 @@ async function groupChatFlow(presetIds = null) {
     },
     onClose: () => {
       world.releaseAllFollowers();
+      if (isHouseMeeting) world.endStage();
     },
   });
   panel.addSystemMsg(
