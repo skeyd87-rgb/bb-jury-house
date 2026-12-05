@@ -85,6 +85,7 @@ function timingComp(root) {
     }
 
     function onKey(e) {
+      if (!box.isConnected) { cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey); return; } // closed by the host
       if (e.code === 'Space') { e.preventDefault(); stop(); }
     }
     box.addEventListener('pointerdown', stop);

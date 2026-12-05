@@ -29,6 +29,7 @@ export function pourComp(root) {
     }
     function paint() { fill.style.height = level * 100 + '%'; tank.classList.toggle('dark', level >= 0.4 && pouring); }
     function frame(t) {
+      if (!box.isConnected) { cleanup(); return; }
       level = Math.min(1, level + rate * (t - last) / 1000); last = t; paint();
       if (level >= 1) { stop(); return; }
       raf = requestAnimationFrame(frame);
@@ -41,7 +42,7 @@ export function pourComp(root) {
       if (!pouring) return;
       pouring = false; cancelAnimationFrame(raf); tank.classList.remove('dark'); paint();
       const err = Math.abs(level - target);
-      const score = Math.max(0, 100 - err * 400);
+      const score = level >= 1 ? 0 : Math.max(0, 100 - err * 400);
       total += score;
       shown.style.display = ''; shown.style.bottom = level * 100 + '%';
       shown.textContent = `${Math.round(level * 100)}%`;
@@ -57,8 +58,10 @@ export function pourComp(root) {
     tank.addEventListener('pointerdown', down);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
-    const kd = (e) => { if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) start(); } };
-    const ku = (e) => { if (e.code === 'Space') { e.preventDefault(); stop(); } };
+    // A host can close the comp under us (online): drop the listeners on the
+    // next event instead of swallowing keys in the chat that follows.
+    const kd = (e) => { if (!box.isConnected) { cleanup(); return; } if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) start(); } };
+    const ku = (e) => { if (!box.isConnected) { cleanup(); return; } if (e.code === 'Space') { e.preventDefault(); stop(); } };
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
     function cleanup() {
       cancelAnimationFrame(raf);
@@ -84,7 +87,7 @@ export function oddComp(root, { seconds = 20 } = {}) {
     });
     box.append(start);
     function left() { return Math.max(0, seconds - (performance.now() - began) / 1000 - penalty); }
-    function tick() { const l = left(); status.textContent = `${found} found · ${l.toFixed(1)}s`; if (l <= 0) finish(); }
+    function tick() { if (!box.isConnected) { active = false; clearInterval(timer); return; } const l = left(); status.textContent = `${found} found · ${l.toFixed(1)}s`; if (l <= 0) finish(); }
     function deal() {
       const side = found < 3 ? 3 : found < 7 ? 4 : 5;
       const [a, b] = ODD_PAIRS[Math.floor(Math.random() * ODD_PAIRS.length)];
@@ -132,6 +135,7 @@ export function steadyComp(root, { seconds = 25 } = {}) {
     const start = tile('Step on the beam', () => { start.remove(); active = true; last = performance.now(); raf = requestAnimationFrame(frame); });
     box.append(start);
     function frame(t) {
+      if (!box.isConnected) { cleanup(); return; }
       const dt = Math.min(0.05, (t - last) / 1000); last = t; elapsed += dt;
       const strength = 0.8 + elapsed / seconds * 1.2; // the wind gets meaner
       if (elapsed >= nextGust) { windGoal = (Math.random() * 2 - 1) * strength; nextGust = elapsed + 0.8 + Math.random() * 1.2; }
@@ -159,6 +163,7 @@ export function steadyComp(root, { seconds = 25 } = {}) {
       for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, press(k, false));
     }
     const key = (on) => (e) => {
+      if (!box.isConnected) { cleanup(); return; }
       const k = e.code === 'ArrowLeft' || e.code === 'KeyA' ? 'kl' : e.code === 'ArrowRight' || e.code === 'KeyD' ? 'kr' : null;
       if (k) { e.preventDefault(); held[k] = on; }
     };
