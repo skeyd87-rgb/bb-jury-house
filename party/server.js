@@ -2076,6 +2076,9 @@ export class Room extends Server {
 // rate gate (RateLimiter DO) protects the operator's key from abuse.
 
 const ALLOWED_API_ORIGINS = new Set([
+  // The game is served by this Worker (wrangler.toml [assets]).
+  'https://bb-jury-house.skeyd87.workers.dev',
+  // Old GitHub Pages home, kept only until that site is switched off.
   'https://skeyd87-rgb.github.io',
 ]);
 

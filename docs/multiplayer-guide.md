@@ -6,7 +6,7 @@ A season with friends: each person plays one houseguest, the AI plays the rest. 
 
 The game and the room server are already live:
 
-- **Game:** GitHub Pages, deployed from `main`.
+- **Game:** served by the same Cloudflare Worker (https://bb-jury-house.skeyd87.workers.dev/), deployed from `main`.
 - **Room server + AI:** the Cloudflare Worker at `bb-jury-house.skeyd87.workers.dev`. Redeploy it with `npx wrangler deploy` (Node 22.12+) after any change under `party/` or `src/game/`.
 
 The AI runs on the operator's Anthropic key (`npx wrangler secret put ANTHROPIC_API_KEY`). Spending on it is capped at **$10 a day** (`DAILY_AI_BUDGET_USD`, resets at 7 PM Eastern). Past the cap, or with no key set, the built-in offline writer voices the houseguests and the game carries on.

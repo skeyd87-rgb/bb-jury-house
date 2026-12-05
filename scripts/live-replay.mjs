@@ -25,7 +25,7 @@ import { groundedChat } from '../src/ai/grounding.js';
 import { fallbackChat } from '../src/ai/fallback.js';
 
 const HOST = process.env.REPLAY_HOST || 'https://bb-jury-house.skeyd87.workers.dev';
-const ORIGIN = process.env.REPLAY_ORIGIN || 'https://skeyd87-rgb.github.io';
+const ORIGIN = process.env.REPLAY_ORIGIN || 'https://bb-jury-house.skeyd87.workers.dev';
 const args = process.argv.slice(2);
 const strict = args.includes('--strict');
 const filter = args.find((a) => !a.startsWith('--'));

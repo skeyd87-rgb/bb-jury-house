@@ -27,7 +27,7 @@ import { fallbackJurorQuestion, fallbackJurorVote } from '../src/ai/fallback.js'
 import { buildFinaleContext } from '../src/game/finale.js';
 
 const HOST = process.env.REPLAY_HOST || 'https://bb-jury-house.skeyd87.workers.dev';
-const ORIGIN = process.env.REPLAY_ORIGIN || 'https://skeyd87-rgb.github.io';
+const ORIGIN = process.env.REPLAY_ORIGIN || 'https://bb-jury-house.skeyd87.workers.dev';
 const reps = Number(process.argv[2]) || 3;
 const only = process.argv[3];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

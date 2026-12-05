@@ -1,5 +1,5 @@
-// Relative base so the build works from any subpath (GitHub Pages serves at
-// /<repo-name>/).
+// Relative base so the build works from any path (the Worker serves it at /,
+// and a local preview may serve it elsewhere).
 //
 // __APP_VERSION__ / __BUILD_STAMP__ feed the on-screen version watermark. The
 // stamp is fixed when this config is evaluated — server start in dev, build
