@@ -26,39 +26,47 @@ export function costOf(usage) {
   return input * PRICE_IN + (usage.output_tokens || 0) * PRICE_OUT;
 }
 
+// Upper-bound cost of a call before it is made: about 3 characters a token
+// (English runs nearer 4, so this over-reserves) plus the full output cap.
+export function estimateCost({ system = '', messages = [], maxTokens = 700 } = {}) {
+  const chars = String(system).length + JSON.stringify(messages).length;
+  return (chars / 3) * PRICE_IN + (Number(maxTokens) || 700) * PRICE_OUT;
+}
+
 const today = (now = new Date()) => now.toISOString().slice(0, 10);
 
-function counter(env, now) {
-  if (!env?.RATE_LIMITER) return null;
-  return env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(`spend:${today(now)}`));
+function counter(env, day) {
+  return env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(`spend:${day}`));
 }
 
-async function spend(env, add, now) {
-  const stub = counter(env, now);
-  if (!stub) return 0;
-  const res = await stub.fetch(`https://rate-limiter/spend?add=${add}`);
-  return Number((await res.json()).spent) || 0;
-}
-
-// True while today's spend is under the cap. A counter that cannot be read
-// fails closed: an outage must not turn into an unmetered key.
-export async function underBudget(env, now = new Date()) {
-  if (!env?.RATE_LIMITER) return true; // no counter bound (local tests): nothing to meter
+// Admit a call only if its estimated cost still fits under today's cap, and
+// hold that amount in the counter while the call is in flight. The check and
+// the hold are one Durable Object request, so a burst of concurrent calls
+// cannot all pass against the same remaining balance. Returns null when the
+// call is refused, else settle(usage), which swaps the hold for the real cost
+// (settle(null) when the call failed releases it).
+// A counter that cannot be reached fails closed: an outage must not turn
+// into an unmetered key.
+export async function reserve(env, request, now = new Date()) {
+  const noop = async () => {};
+  if (!env?.RATE_LIMITER) return noop; // no counter bound (local tests): nothing to meter
+  const day = today(now);
+  const est = estimateCost(request);
   try {
-    return (await spend(env, 0, now)) < dailyCapUsd(env);
+    const res = await counter(env, day).fetch(`https://rate-limiter/reserve?est=${est}&cap=${dailyCapUsd(env)}`);
+    if (!(await res.json()).allowed) return null;
   } catch {
-    return false;
+    return null;
   }
-}
-
-export async function recordSpend(env, usage, now = new Date()) {
-  const usd = costOf(usage);
-  if (!(usd > 0)) return;
-  try {
-    await spend(env, usd, now);
-  } catch {
-    // Best effort: a missed record undercounts one call.
-  }
+  return async (usage) => {
+    const delta = costOf(usage) - est;
+    if (!delta) return;
+    try {
+      await counter(env, day).fetch(`https://rate-limiter/spend?add=${delta}`);
+    } catch {
+      // The hold stays: we overcount one call rather than undercount it.
+    }
+  };
 }
 
 export class BudgetExceeded extends Error {
