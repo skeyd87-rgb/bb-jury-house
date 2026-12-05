@@ -624,7 +624,54 @@ async function testAHouseMeetingGathersEveryoneAndEndsForAll() {
   if (after) throw new Error('meeting still showing after its caller left');
 }
 
+
+// A whole online season with one person, AI everywhere else, reaches a winner
+// with one vote from every juror. Pins the finale's background preparation:
+// each AI juror's question, the AI answers and the vote are started early,
+// and each card must still get exactly its own juror's piece.
+async function testAWholeSeasonReachesAWinnerWithEveryJurorsVote() {
+  const code = makeRoomCode('BB-F');
+  const host = openClient(code, 'HostYou', `host_${code}`);
+  await waitFor(host, (m) => m.type === 'auth');
+  await waitFor(host, (m) => m.type === 'state');
+  send(host, { type: 'claimSeat', seatId: 'newcomer' });
+  await delay(200);
+  send(host, { type: 'startSeason', clientTime: Date.now() });
+  await waitTurn(host, 'week_ready');
+  let lastId = null;
+  let winner = null;
+  const results = [];
+  const deadline = Date.now() + 90000;
+  while (Date.now() < deadline && !winner) {
+    const game = latest(host, 'game')?.game;
+    const t = game?.turn;
+    if (!t || t.id === lastId) { await delay(30); continue; }
+    lastId = t.id;
+    const me = game.myEngineId;
+    if (t.kind === 'winner') { winner = t; break; }
+    if (t.kind === 'jury_vote_result') results.push(t);
+    if (t.kind === 'comp') send(host, { type: 'compScore', score: 0 });
+    else if (t.kind === 'vote' && t.voters?.includes(me)) send(host, { type: 'vote', target: t.nominees[0] });
+    else if (t.kind === 'jury_question' && t.juror === me) send(host, { type: 'juryQuestion', text: 'Why you?' });
+    else if (t.kind === 'jury_answer' && t.finalists.includes(me)) send(host, { type: 'juryAnswer', text: 'I played hard.' });
+    else if (t.kind === 'jury_vote' && t.juror === me) send(host, { type: 'juryVote', vote: t.finalists[0], reasoning: '' });
+    else if (t.actor === me) throw new Error(`the test player has to act in ${t.kind}; it scores 0 and should never hold power`);
+    else send(host, { type: 'advanceTurn', turnId: t.id });
+  }
+  closeAll(host);
+  if (!winner) throw new Error(`no winner after 90s (stuck on ${latest(host, 'game')?.game?.turn?.kind})`);
+  const jurors = winner.votes.map((v) => v.juror);
+  if (jurors.length !== 7 || new Set(jurors).size !== 7) throw new Error(`jury votes: ${jurors.join(',')}`);
+  if (results.length !== 7) throw new Error(`${results.length} vote cards for 7 jurors`);
+  for (let i = 0; i < 7; i++) {
+    const v = winner.votes[i];
+    if (results[i].juror !== v.juror || results[i].vote !== v.vote) throw new Error(`card ${i} showed ${results[i].juror}'s vote, the record has ${v.juror}'s`);
+    if (!winner.finalists.includes(v.vote)) throw new Error(`${v.juror} voted for a non-finalist`);
+  }
+}
+
 const tests = [
+  testAWholeSeasonReachesAWinnerWithEveryJurorsVote,
   testADoubleTappedAdvanceMovesOnce,
   testPeopleStartOutsideBackstoryAlliances,
   testAHouseMeetingGathersEveryoneAndEndsForAll,
