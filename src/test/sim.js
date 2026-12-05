@@ -82,6 +82,7 @@ function simSeason(log) {
     const hoh = resolveComp(g, Math.random() * 100, { excludeIds: exclude });
     if (outgoing && hoh.winner === outgoing) throw new Error('outgoing HoH won HoH again');
     g.hoh = hoh.winner;
+    g.compHistory.push({ week: g.week, type: 'hoh', winner: hoh.winner, scores: hoh.scores });
     g.phase = 'social_hoh';
     chatRandomly(g);
     simulateHouseLife(g);
@@ -102,6 +103,7 @@ function simSeason(log) {
     const notPlaying = activeIds(g).filter((id) => !vp.includes(id));
     const veto = resolveComp(g, Math.random() * 100, { excludeIds: notPlaying, playerPlays: vp.includes(PLAYER_ID) });
     g.vetoHolder = veto.winner;
+    g.compHistory.push({ week: g.week, type: 'veto', winner: veto.winner, scores: veto.scores });
     const d = g.vetoHolder === PLAYER_ID
       ? { use: Math.random() < 0.4, savedId: g.nominees[0] }
       : decideVetoUse(g, g.vetoHolder);
