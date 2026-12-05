@@ -1013,6 +1013,9 @@ function handleOnlineTurn(game) {
   const fullSig = sig + '|' + meActing;
   if (fullSig !== lastTurnSig) {
     lastTurnSig = fullSig;
+    // A new turn silences the last one's lines (Menu → Voice queues them), or
+    // finalists' answers run on over the next juror's card.
+    stopSpeaking();
     renderOnlineTurn(game, t);
   }
   syncOnlineMeeting(game);
