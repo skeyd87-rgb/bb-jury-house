@@ -33,6 +33,7 @@ import {
   cinematic, cinematicWait, pickHouseguests, cinematicTextInput, confetti, titleScreen,
   openLiveGroupPanel, houseIntelPanel, lowerThird,
 } from './ui/ui.js';
+import { maybeCoach, tipsEnabled, setTipsEnabled, onlineSeen, saveOnlineSeen } from './ui/coach.js';
 import { setMood, sting, setMusicEnabled, isMusicEnabled, stopMusic } from './audio/music.js';
 import { speak, stopSpeaking, isVoiceOn, setVoiceOn, voiceSupported } from './audio/voice.js';
 import { buildSeasonStats, archiveSeason, loadArchivedSeason, showStatsPage } from './ui/stats.js';
@@ -102,7 +103,7 @@ function showTitle() {
     onShowStats: () => showStatsPage(loadArchivedSeason()),
     onNew: (name) => {
       clearSave();
-      g = newGame(name);
+      g = newGame(name, { shuffle: true });
       startWorld();
       weekIntro();
     },
@@ -825,6 +826,10 @@ function syncOnlineWorld(game) {
     // until the host moves on, so the button used to do nothing for friends.
     xp.onclick = () => { if (!compRunning) exportOnline(); };
     roomActions.append(xp);
+    const tb = el('button', 'bb', `Tips: ${tipsEnabled() ? 'On' : 'Off'}`);
+    tb.title = "Producer's notes during your first week.";
+    tb.onclick = (e) => { e.stopPropagation(); setTipsEnabled(!tipsEnabled()); tb.textContent = `Tips: ${tipsEnabled() ? 'On' : 'Off'}`; };
+    roomActions.append(tb);
     if (!iAmEvicted()) { // the jury is out of the house
       const ga = el('button', 'bb', 'Form Alliance');
       ga.onclick = () => formAllianceFlowOnline();
@@ -1526,6 +1531,7 @@ function refresh() {
       if (busy || document.querySelector('.cinematic')) return;
       showExport(buildSeasonRecord(g, { version: __APP_VERSION__ }), recordFilename(g));
     },
+    tips: { get: tipsEnabled, set: setTipsEnabled },
     graphics: {
       label: () => (postfx.quality >= 4 ? 'High' : postfx.quality >= 2 ? 'Balanced' : 'Fast'),
       cycle: () => { postfx.quality = postfx.quality >= 4 ? 2 : postfx.quality >= 2 ? 0 : 4; },
@@ -1538,7 +1544,18 @@ function refresh() {
     },
   });
   saveGame(g);
+  maybeCoach(g);
 }
+
+// A note that could not show at the phase change (a result card or a chat was
+// up) shows as soon as the screen is clear.
+setInterval(() => {
+  if (!onlineMode) { if (g && !busy) maybeCoach(g); return; }
+  const me = myEngineId();
+  if (!room?.code || !me || onlineGame?.turn?.kind !== 'social' || onlineGame.evicted?.includes(me)) return;
+  const seen = onlineSeen(room.code);
+  if (maybeCoach(onlineGame, { me, seen, online: true })) saveOnlineSeen(room.code, seen);
+}, 2000);
 
 // What the nameplates and timecode need, from whichever game is live. Online
 // play tracks progress by turn kind rather than phase, and has no proactive
