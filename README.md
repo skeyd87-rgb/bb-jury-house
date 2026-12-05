@@ -6,9 +6,12 @@ A Sims-style 3D social-strategy game in the browser. You are one of nine housegu
 
 ## Run it locally
 
+Needs Node 22.12 or later (wrangler requires it).
+
 ```bash
 npm ci
 npm run dev -- --port 5199   # game at http://localhost:5199
+npm run dev:server           # optional: local room server + AI proxy on :1999
 ```
 
 With no AI reachable, the built-in offline writer voices the houseguests, so the game is fully playable without a key.

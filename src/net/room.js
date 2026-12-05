@@ -3,7 +3,7 @@
 
 import PartySocket from 'partysocket';
 
-// Where the PartyKit server lives. Local `partykit dev` serves on :1999;
+// Where the room server lives. Locally `npm run dev:server` (wrangler dev) serves on :1999;
 // production points at the deployed worker (set VITE_PARTYKIT_HOST at build).
 // The deployed Cloudflare Worker host, or localhost for `wrangler dev`.
 // Updated with the real workers.dev URL after the first deploy.

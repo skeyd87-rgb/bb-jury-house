@@ -12,16 +12,19 @@
     "test": "npm run test:unit && npm run test:sim",
     "test:unit": "node scripts/betrayal-regression-tests.mjs && node scripts/consistency-regression-tests.mjs && node scripts/deal-regression-tests.mjs && node scripts/grounding-regression-tests.mjs && node scripts/jury-spectator-regression-tests.mjs && node scripts/navigation-regression-tests.mjs && node scripts/promise-regression-tests.mjs && node scripts/budget-regression-tests.mjs",
     "test:sim": "node scripts/sim.mjs",
-    "test:mp": "node scripts/mp-regression-tests.mjs"
+    "test:mp": "node scripts/mp-regression-tests.mjs",
+    "dev:server": "wrangler dev --ip 127.0.0.1 --port 1999 --local"
   },
   "dependencies": {
-    "partykit": "^0.0.115",
-    "partyserver": "^0.5.8",
+    "partyserver": "^0.5.10",
     "partysocket": "^1.3.0",
     "three": "^0.166.0"
   },
   "devDependencies": {
     "vite": "^5.4.0",
-    "wrangler": "^4.107.0"
+    "wrangler": "^4.171.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }
