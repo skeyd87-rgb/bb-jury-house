@@ -6,6 +6,8 @@ A Sims-style 3D social-strategy game in the browser. You are one of nine housegu
 
 ## Run it locally
 
+Needs Node 22.12 or later (wrangler requires it).
+
 ```bash
 npm ci
 npm run dev -- --port 5199   # game at http://localhost:5199
