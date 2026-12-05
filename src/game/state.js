@@ -6,9 +6,14 @@ import { CAST, PLAYER_ID, playerContestant } from './cast.js';
 
 const SAVE_KEY = 'bbjury.save.v1';
 
-export function newGame(playerName) {
+// `shuffle` deals a fresh backstory (who is allied, who distrusts whom, who
+// the player's Day Ones are) and nudges personalities a little, so no two
+// seasons open the same way. Without it the season opens on CLASSIC, which the
+// regression suites and the live replays are written against.
+export function newGame(playerName, { shuffle = false, rand = Math.random } = {}) {
   const player = playerContestant(playerName);
-  const houseguests = [player, ...CAST.map((c) => ({ ...c }))];
+  const houseguests = [player, ...CAST.map((c) => ({ ...c, personality: shuffle ? nudge(c.personality, rand) : { ...c.personality } }))];
+  const backstory = shuffle ? randomBackstory(rand) : CLASSIC;
   const ids = houseguests.map((h) => h.id);
 
   const social = {};
@@ -23,7 +28,7 @@ export function newGame(playerName) {
       };
     }
   }
-  seedPreexistingDynamics(social);
+  for (const [a, b, k, d] of backstory.bumps) social[a][b][k] = clamp(social[a][b][k] + d);
 
   return {
     version: 1,
@@ -42,11 +47,7 @@ export function newGame(playerName) {
     // Per-NPC durable memory
     memory: initMemory(ids),
     // Alliances: { id, name, members:[], formedWeek, dead }
-    alliances: [
-      { id: 'al1', name: 'The Quiet Storm', members: ['marcus', 'rae', 'zoe'], formedWeek: -3, lastActive: 1, dead: false },
-      { id: 'al2', name: 'House Money', members: ['flynn', 'nash', 'tessa'], formedWeek: -2, lastActive: 1, dead: false },
-      { id: 'al3', name: 'The Day Ones', members: [PLAYER_ID, 'rae', 'bev'], formedWeek: -5, lastActive: 1, dead: false },
-    ],
+    alliances: backstory.alliances.map((al) => ({ ...al, members: [...al.members], lastActive: 1, dead: false })),
     playerAlliances: ['al3'], // alliance ids the player belongs to
     promises: [], // { id, from, to, text, week, kind, status: 'open'|'kept'|'broken' }
     events: [], // season log: { week, phase, type, text, actors }
@@ -80,51 +81,116 @@ function initMemory(ids) {
 }
 
 // Starting-house texture: pre-jury history the player walks into.
-function seedPreexistingDynamics(social) {
-  const bump = (a, b, k, d) => {
-    social[a][b][k] = clamp(social[a][b][k] + d);
+// A backstory is the house as the player finds it: three alliances formed
+// "before the season" (the player's own is always al3) and a list of
+// [from, to, 'trust'|'threat'|'bond', delta] nudges to the social graph.
+function playerWelcome(bumps, dayOnes, warm) {
+  // The player didn't arrive from nowhere: they survived to jury phase.
+  // Day Ones trust them, a few others like them, nobody sees a comp threat yet.
+  const [d1, d2] = dayOnes;
+  bumps.push([d1, PLAYER_ID, 'trust', 26], [d1, PLAYER_ID, 'bond', 20], [d2, PLAYER_ID, 'trust', 24], [d2, PLAYER_ID, 'bond', 22]);
+  bumps.push(...warm);
+  for (const c of CAST) bumps.push([c.id, PLAYER_ID, 'trust', 8], [c.id, PLAYER_ID, 'threat', -8]);
+}
+
+function allianceTrust(bumps, members, d) {
+  for (const [a, b] of pairs(members)) bumps.push([a, b, 'trust', d], [b, a, 'trust', d]);
+}
+
+function everyoneUnderrates(bumps, id, d) {
+  for (const s of [PLAYER_ID, ...CAST.map((c) => c.id)]) if (s !== id) bumps.push([s, id, 'threat', d]);
+}
+
+export const CLASSIC = (() => {
+  const bumps = [];
+  allianceTrust(bumps, ['marcus', 'rae', 'zoe'], 22); // Quiet Storm
+  allianceTrust(bumps, ['flynn', 'nash', 'tessa'], 14); // House Money (looser)
+  bumps.push(
+    ['bev', 'flynn', 'trust', -20], ['bev', 'flynn', 'bond', -15], ['flynn', 'bev', 'threat', 10], // Bev sees through Flynn
+    ['nash', 'marcus', 'threat', 18], // Nash smells the mastermind
+    ['zoe', 'nash', 'threat', 15], // chaos scares the superfan
+    ['gus', 'marcus', 'trust', -10], // Gus quietly doesn't buy it
+    ['rae', 'marcus', 'trust', 15], // Rae is all-in on Marcus
+    ['tessa', 'rae', 'threat', 12],
+  );
+  everyoneUnderrates(bumps, 'gus', -12);
+  everyoneUnderrates(bumps, 'tessa', -10);
+  playerWelcome(bumps, ['rae', 'bev'], [
+    ['gus', PLAYER_ID, 'trust', 12], ['gus', PLAYER_ID, 'bond', 14],
+    ['marcus', PLAYER_ID, 'trust', 10], // Marcus keeps assets close
+    ['zoe', PLAYER_ID, 'bond', 8], ['flynn', PLAYER_ID, 'bond', 10],
+  ]);
+  return {
+    alliances: [
+      { id: 'al1', name: 'The Quiet Storm', members: ['marcus', 'rae', 'zoe'], formedWeek: -3 },
+      { id: 'al2', name: 'House Money', members: ['flynn', 'nash', 'tessa'], formedWeek: -2 },
+      { id: 'al3', name: 'The Day Ones', members: [PLAYER_ID, 'rae', 'bev'], formedWeek: -5 },
+    ],
+    bumps,
   };
-  // Quiet Storm alliance trust
-  for (const [a, b] of pairs(['marcus', 'rae', 'zoe'])) {
-    bump(a, b, 'trust', 22);
-    bump(b, a, 'trust', 22);
-  }
-  // House Money alliance trust (looser)
-  for (const [a, b] of pairs(['flynn', 'nash', 'tessa'])) {
-    bump(a, b, 'trust', 14);
-    bump(b, a, 'trust', 14);
-  }
-  // Rivalries and reads
-  bump('bev', 'flynn', 'trust', -20); // Bev sees through Flynn
-  bump('bev', 'flynn', 'bond', -15);
-  bump('flynn', 'bev', 'threat', 10);
-  bump('nash', 'marcus', 'threat', 18); // Nash smells the mastermind
-  bump('zoe', 'nash', 'threat', 15); // chaos scares the superfan
-  bump('gus', 'marcus', 'trust', -10); // Gus quietly doesn't buy it
-  bump('rae', 'marcus', 'trust', 15); // Rae is all-in on Marcus
-  bump('tessa', 'rae', 'threat', 12);
-  // Everyone underestimates Gus and Tessa
-  for (const s of Object.keys(social)) {
-    if (s !== 'gus') bump(s, 'gus', 'threat', -12);
-    if (s !== 'tessa') bump(s, 'tessa', 'threat', -10);
-  }
-  // The player didn't arrive from nowhere — they survived to jury phase.
-  // Day Ones with Rae and Bev, generally liked, not yet seen as a comp threat.
-  bump('rae', 'you', 'trust', 26);
-  bump('rae', 'you', 'bond', 20);
-  bump('bev', 'you', 'trust', 24);
-  bump('bev', 'you', 'bond', 22);
-  bump('gus', 'you', 'trust', 12);
-  bump('gus', 'you', 'bond', 14);
-  bump('marcus', 'you', 'trust', 10); // Marcus keeps assets close
-  bump('zoe', 'you', 'bond', 8);
-  bump('flynn', 'you', 'bond', 10);
-  for (const s of Object.keys(social)) {
-    if (s !== 'you') {
-      bump(s, 'you', 'trust', 8);
-      bump(s, 'you', 'threat', -8);
+})();
+
+const ALLIANCE_NAMES = ['The Quiet Storm', 'House Money', 'The Night Shift', 'Backyard Council', 'The Fine Print', 'Second Wind', 'The Long Game', 'Cold Brew', 'Deadbolt', 'The Understudies', 'Late Checkout', 'The Slow Burn'];
+const PLAYER_ALLIANCE_NAMES = ['The Day Ones', 'First Night', 'The Originals', 'Bunk Six'];
+
+function shuffled(arr, rand) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+// Same shape as CLASSIC: two NPC trios and two floaters. One Day One sits in
+// a trio (torn loyalties), the other is a floater, as in the classic house.
+export function randomBackstory(rand = Math.random) {
+  const ids = shuffled(CAST.map((c) => c.id), rand);
+  const tight = ids.slice(0, 3), loose = ids.slice(3, 6), floaters = ids.slice(6);
+  const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+  const between = (lo, hi) => Math.round(lo + rand() * (hi - lo));
+  const bumps = [];
+  allianceTrust(bumps, tight, between(18, 24));
+  allianceTrust(bumps, loose, between(10, 16));
+  // Someone in the tight trio is all-in on another member.
+  const [fan, idol] = shuffled(tight, rand);
+  bumps.push([fan, idol, 'trust', 15]);
+  // Four cross-house reads, each between people who aren't allied.
+  const allied = (a, b) => (tight.includes(a) && tight.includes(b)) || (loose.includes(a) && loose.includes(b));
+  const reads = [
+    (a, b) => [[a, b, 'trust', -20], [a, b, 'bond', -15], [b, a, 'threat', 10]], // sees through them
+    (a, b) => [[a, b, 'threat', between(14, 18)]], // smells a mastermind
+    (a, b) => [[a, b, 'trust', -10]], // quietly doesn't buy it
+    (a, b) => [[a, b, 'threat', 12]],
+  ];
+  const used = new Set();
+  for (const read of reads) {
+    for (let tries = 0; tries < 30; tries++) {
+      const a = pick(ids), b = pick(ids);
+      if (a === b || allied(a, b) || used.has(a + b)) continue;
+      used.add(a + b); bumps.push(...read(a, b)); break;
     }
   }
+  const [under1, under2] = shuffled(ids, rand);
+  everyoneUnderrates(bumps, under1, -12);
+  everyoneUnderrates(bumps, under2, -10);
+  const dayOnes = [pick(rand() < 0.5 ? tight : loose), pick(floaters)];
+  const warm = shuffled(ids.filter((id) => !dayOnes.includes(id)), rand).slice(0, 4)
+    .map((id, i) => [id, PLAYER_ID, i % 2 ? 'bond' : 'trust', between(8, 14)]);
+  playerWelcome(bumps, dayOnes, warm);
+  const names = shuffled(ALLIANCE_NAMES, rand);
+  return {
+    alliances: [
+      { id: 'al1', name: names[0], members: tight, formedWeek: -between(2, 4) },
+      { id: 'al2', name: names[1], members: loose, formedWeek: -between(1, 3) },
+      { id: 'al3', name: pick(PLAYER_ALLIANCE_NAMES), members: [PLAYER_ID, ...dayOnes], formedWeek: -5 },
+    ],
+    bumps,
+  };
+}
+
+// Up to ±6 on each trait: the same person, on a different day.
+function nudge(p, rand) {
+  const out = {};
+  for (const [k, v] of Object.entries(p)) out[k] = clamp(v + Math.round((rand() * 2 - 1) * 6));
+  return out;
 }
 
 function pairs(arr) {

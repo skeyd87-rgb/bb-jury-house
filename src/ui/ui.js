@@ -221,6 +221,16 @@ export function renderHud(g, handlers) {
     };
     menuActions.append(gfx);
   }
+  if (handlers.tips) {
+    const tb = el('button', 'bb', `Tips: ${handlers.tips.get() ? 'On' : 'Off'}`);
+    tb.title = "Producer's notes during your first week.";
+    tb.onclick = (e) => {
+      e.stopPropagation();
+      handlers.tips.set(!handlers.tips.get());
+      tb.textContent = `Tips: ${handlers.tips.get() ? 'On' : 'Off'}`;
+    };
+    menuActions.append(tb);
+  }
   if (handlers.onExport) {
     const ex = el('button', 'bb', 'Export season');
     ex.title = 'Save or share a full record of this season: conversations, comps, votes, promises';
