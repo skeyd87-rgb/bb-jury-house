@@ -604,7 +604,7 @@ export class Room extends Server {
       const d = decideVetoUse(g, holder);
       if (d.use) {
         applyVetoSave(g, holder, d.savedId);
-        await this.enterReplacement(d.savedId, holder);
+        await this.enterRenomWatch(d.savedId, holder);
       } else {
         applyVeto(g, holder, false);
         await this.setTurn({ kind: 'veto_result', used: false, holder });
@@ -620,15 +620,25 @@ export class Room extends Server {
     if (use) {
       if (!g.nominees.includes(savedId)) return;
       applyVetoSave(g, g.vetoHolder, savedId);
-      await this.enterReplacement(savedId, g.vetoHolder);
+      await this.enterRenomWatch(savedId, g.vetoHolder);
     } else {
       applyVeto(g, g.vetoHolder, false);
       await this.setTurn({ kind: 'veto_result', used: false, holder: g.vetoHolder });
     }
   }
 
+  // The veto was used: a free-roam scramble before the HoH names the
+  // replacement, as in single player (renom_watch). pendingRenom carries the
+  // save across the window, the same field single player uses.
+  async enterRenomWatch(savedId, holder) {
+    const g = this.game;
+    g.pendingRenom = { holder, savedId };
+    await this.enterSocial('replacement', `${nameOf(g, holder)} used the veto on ${nameOf(g, savedId)}. Scramble before ${nameOf(g, g.hoh)} names a replacement.`);
+  }
+
   async enterReplacement(savedId, holder) {
     const g = this.game;
+    g.phase = 'veto_ceremony';
     if (this.isActiveHuman(g.hoh)) {
       await this.setTurn({ kind: 'replacement', actor: g.hoh, actorName: nameOf(g, g.hoh), savedId, savedName: nameOf(g, savedId) });
     } else {
@@ -914,7 +924,8 @@ export class Room extends Server {
       case 'intro': return this.enterHohComp();
       case 'comp_result':
         if (t.comp === 'hoh') return this.enterSocial('nominations', 'Work the house before nominations.');
-        if (t.comp === 'veto') return this.enterVetoCeremony();
+        // A free-roam window to lobby the holder, as in single player.
+        if (t.comp === 'veto') return this.enterSocial('veto_ceremony', `Lobby ${nameOf(this.game, t.winner)} before the veto ceremony.`);
         if (t.comp === 'final_hoh') return this.enterFinalCut(t.winner);
         return;
       case 'noms_result': return this.enterSocial('veto_comp', 'Campaign and scheme before the veto.');
@@ -930,6 +941,12 @@ export class Room extends Server {
         if (t.next === 'nominations') return this.enterNominations();
         if (t.next === 'veto_comp') return this.enterVetoComp();
         if (t.next === 'eviction') return this.enterEviction();
+        if (t.next === 'veto_ceremony') return this.enterVetoCeremony();
+        if (t.next === 'replacement') {
+          const pr = this.game.pendingRenom || {};
+          this.game.pendingRenom = null;
+          return this.enterReplacement(pr.savedId, pr.holder);
+        }
         return;
       default: return;
     }
@@ -938,7 +955,7 @@ export class Room extends Server {
   // Free-roam social window — everyone walks the house and talks; the host
   // advances when the room is ready.
   async enterSocial(next, label) {
-    this.game.phase = next === 'nominations' ? 'social_hoh' : next === 'veto_comp' ? 'social_veto' : 'campaigning';
+    this.game.phase = { nominations: 'social_hoh', veto_comp: 'social_veto', veto_ceremony: 'veto_lobby', replacement: 'renom_watch' }[next] || 'campaigning';
     await this.setTurn({ kind: 'social', next, label });
   }
 
@@ -1021,7 +1038,7 @@ export class Room extends Server {
       }
       case 'veto_decision': {
         const d = decideVetoUse(g, g.vetoHolder);
-        if (d.use) { applyVetoSave(g, g.vetoHolder, d.savedId); return this.enterReplacement(d.savedId, g.vetoHolder); }
+        if (d.use) { applyVetoSave(g, g.vetoHolder, d.savedId); return this.enterRenomWatch(d.savedId, g.vetoHolder); }
         applyVeto(g, g.vetoHolder, false);
         return this.setTurn({ kind: 'veto_result', used: false, holder: g.vetoHolder });
       }

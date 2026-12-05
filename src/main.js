@@ -939,6 +939,7 @@ function phaseLabelOnline(game) {
     jury_question: 'Jury Q&A', jury_answer: 'Jury Q&A', jury_answer_result: 'Jury Q&A',
     jury_vote: 'The Jury Votes', jury_vote_result: 'The Jury Votes',
   };
+  if (k === 'social') return phaseLabel(game.phase);
   return map[k] || 'The House';
 }
 
@@ -978,7 +979,7 @@ function onlineSocialStrap(game) {
   bar.id = 'online-social-bar';
   bar.append(el('span', '', iAmEvicted() ? `<b>${t.label}</b> — you're on the jury, watching.` : `<b>${t.label}</b> — tap a houseguest to talk.`));
   if (iAmHost()) {
-    const adv = el('button', 'bb gold sm', t.next === 'nominations' ? '▶ Nominations' : t.next === 'veto_comp' ? '▶ Veto Comp' : '▶ Live Eviction');
+    const adv = el('button', 'bb gold sm', { nominations: '▶ Nominations', veto_comp: '▶ Veto Comp', veto_ceremony: '▶ Veto Ceremony', replacement: '▶ Name the Replacement' }[t.next] || '▶ Live Eviction');
     adv.onclick = () => room.send('advanceTurn', { turnId: t?.id });
     bar.append(adv);
   } else {

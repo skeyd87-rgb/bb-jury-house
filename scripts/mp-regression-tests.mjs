@@ -624,7 +624,55 @@ async function testAHouseMeetingGathersEveryoneAndEndsForAll() {
   if (after) throw new Error('meeting still showing after its caller left');
 }
 
+
+// The veto holder gets lobbied, and a used veto gives the house a scramble
+// before the replacement, online as in single player. Online used to go
+// straight from the veto comp to the decision, and from a save to the renom.
+async function testVetoLobbyAndRenomScrambleAreSocialWindows() {
+  const code = makeRoomCode('BB-V');
+  const host = openClient(code, 'HostYou', `host_${code}`);
+  await waitFor(host, (m) => m.type === 'auth');
+  await waitFor(host, (m) => m.type === 'state');
+  send(host, { type: 'claimSeat', seatId: 'newcomer' });
+  await delay(200);
+  send(host, { type: 'startSeason', clientTime: Date.now() });
+  await waitTurn(host, 'week_ready');
+  const seen = [];
+  let lastId = null;
+  const deadline = Date.now() + 30000;
+  while (Date.now() < deadline) {
+    const game = latest(host, 'game')?.game;
+    const t = game?.turn;
+    if (!t || t.id === lastId) { await delay(50); continue; }
+    lastId = t.id;
+    seen.push({ kind: t.kind, comp: t.comp, next: t.next, used: t.used, phase: game.phase });
+    if (t.kind === 'veto_result' || t.kind === 'vote') break;
+    if (t.kind === 'comp') send(host, { type: 'compScore', score: 0 });
+    else if (t.kind === 'nominate') send(host, { type: 'forceResolve', turnId: t.id });
+    else send(host, { type: 'advanceTurn', turnId: t.id });
+  }
+  closeAll(host);
+  const at = seen.findIndex((s) => s.kind === 'comp_result' && s.comp === 'veto');
+  if (at < 0) throw new Error(`never reached the veto comp: ${seen.map((s) => s.kind).join(' > ')}`);
+  const lobby = seen[at + 1];
+  if (lobby?.kind !== 'social' || lobby.next !== 'veto_ceremony' || lobby.phase !== 'veto_lobby') {
+    throw new Error(`after the veto comp came ${JSON.stringify(lobby)}, not the veto lobby`);
+  }
+  const repl = seen.findIndex((s) => s.kind === 'replacement' || (s.kind === 'veto_result' && s.used));
+  if (repl >= 0) {
+    const before = seen[repl - 1];
+    if (seen[repl].kind === 'veto_result' && before?.kind !== 'replacement' && !(before?.kind === 'social' && before.phase === 'renom_watch')) {
+      throw new Error(`a used veto went to ${JSON.stringify(seen[repl])} without a scramble`);
+    }
+    const scramble = seen.slice(at + 2, repl + 1).find((s) => s.kind === 'social');
+    if (!scramble || scramble.phase !== 'renom_watch' || scramble.next !== 'replacement') {
+      throw new Error(`a used veto skipped the scramble: ${seen.map((s) => s.phase || s.kind).join(' > ')}`);
+    }
+  }
+}
+
 const tests = [
+  testVetoLobbyAndRenomScrambleAreSocialWindows,
   testADoubleTappedAdvanceMovesOnce,
   testPeopleStartOutsideBackstoryAlliances,
   testAHouseMeetingGathersEveryoneAndEndsForAll,
