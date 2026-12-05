@@ -6,7 +6,7 @@ import { rememberExchange } from '../src/game/knowledge.js';
 // Client connects with party name "room" (kebab of the `Room` DO binding).
 
 import { Server, routePartykitRequest } from 'partyserver';
-import { underBudget, recordSpend } from './budget.js';
+import { reserve } from './budget.js';
 import { setSharedKeyBudget } from './ai.js';
 import { CAST, PLAYER_ID } from '../src/game/cast.js';
 import { newGame, activeIds, activeNpcIds, nameOf, logEvent, transcriptEntry } from '../src/game/state.js';
@@ -50,8 +50,7 @@ export class Room extends Server {
     // same daily cap as /api/chat. A host's own key is not metered.
     setSharedKeyBudget(env.ANTHROPIC_API_KEY ? {
       key: env.ANTHROPIC_API_KEY,
-      allow: () => underBudget(env),
-      record: (usage) => recordSpend(env, usage),
+      reserve: (request) => reserve(env, request),
     } : null);
     this.state = null;
     this.game = null;
@@ -2130,10 +2129,6 @@ async function handleApiChat(request, env) {
     }
   }
 
-  // Daily spend cap on the shared key (party/budget.js). 503 is the client's
-  // "no server key" path: it goes to the offline writer without retrying.
-  if (!(await underBudget(env))) return jsonResponse({ error: 'daily_budget' }, 503, origin);
-
   let body;
   try {
     body = await request.json();
@@ -2145,6 +2140,12 @@ async function handleApiChat(request, env) {
   // Never silently cut away late-season evidence or the output/grounding rules.
   if (String(system).length > 120000 || JSON.stringify(messages).length > 240000) return jsonResponse({ error: 'context_too_large' }, 413, origin);
 
+  // Daily spend cap on the shared key (party/budget.js). 503 is the client's
+  // "no server key" path: it goes to the offline writer without retrying.
+  const cappedMax = Math.min(Math.max(Number(maxTokens) || 700, 1), 3000);
+  const settle = await reserve(env, { system, messages: messages.slice(-24), maxTokens: cappedMax });
+  if (!settle) return jsonResponse({ error: 'daily_budget' }, 503, origin);
+
   let res;
   try {
     res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -2153,18 +2154,22 @@ async function handleApiChat(request, env) {
       headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
         model: 'claude-sonnet-5',
-        max_tokens: Math.min(Math.max(Number(maxTokens) || 700, 1), 3000),
+        max_tokens: cappedMax,
         thinking: { type: 'disabled' },
         system: String(system),
         messages: messages.slice(-24),
       }),
     });
   } catch {
+    await settle(null);
     return jsonResponse({ error: 'upstream_unreachable' }, 502, origin);
   }
-  if (!res.ok) return jsonResponse({ error: 'upstream', status: res.status }, 502, origin);
-  const data = await res.json();
-  await recordSpend(env, data.usage);
+  if (!res.ok) {
+    await settle(null);
+    return jsonResponse({ error: 'upstream', status: res.status }, 502, origin);
+  }
+  const data = await res.json().catch(() => ({}));
+  await settle(data.usage);
   const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
   return jsonResponse({ text }, 200, origin);
 }
@@ -2181,14 +2186,24 @@ export class RateLimiter {
     const url = new URL(request.url);
     // Running dollar total for one day's shared-key spend (party/budget.js).
     // Persisted, so a restarted instance does not forget what was spent.
-    if (url.pathname === '/spend') {
+    // /reserve checks and holds in one step, so concurrent calls cannot all
+    // pass against the same balance; /spend settles a hold (negative adds
+    // release what was over-reserved).
+    if (url.pathname === '/spend' || url.pathname === '/reserve') {
       let spent = (await this.state.storage.get('spent')) || 0;
-      const add = Number(url.searchParams.get('add')) || 0;
-      if (add > 0) {
-        spent += add;
+      let allowed = true;
+      let add = Number(url.searchParams.get('add')) || 0;
+      if (url.pathname === '/reserve') {
+        const est = Math.max(Number(url.searchParams.get('est')) || 0, 0);
+        const cap = Number(url.searchParams.get('cap')) || 0;
+        allowed = spent + est <= cap;
+        add = allowed ? est : 0;
+      }
+      if (add) {
+        spent = Math.max(spent + add, 0);
         await this.state.storage.put('spent', spent);
       }
-      return new Response(JSON.stringify({ spent }), { headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify({ spent, allowed }), { headers: { 'content-type': 'application/json' } });
     }
     const limit = Number(url.searchParams.get('limit')) || 30;
     const now = Date.now();
