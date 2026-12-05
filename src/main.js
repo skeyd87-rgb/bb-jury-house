@@ -32,6 +32,7 @@ import {
   el, renderHud, resetHud, showToast, clearToast, openChatPanel, closeChatPanel,
   cinematic, cinematicWait, pickHouseguests, cinematicTextInput, confetti, titleScreen,
   openLiveGroupPanel, houseIntelPanel, lowerThird,
+  appendSettingsItems,
 } from './ui/ui.js';
 import { maybeCoach, tipsEnabled, setTipsEnabled, onlineSeen, saveOnlineSeen } from './ui/coach.js';
 import { setMood, sting, setMusicEnabled, isMusicEnabled, stopMusic } from './audio/music.js';
@@ -820,16 +821,6 @@ function syncOnlineWorld(game) {
     const dr = el('button', 'bb', 'Diary Room');
     dr.onclick = () => openDiaryOnline();
     btns.append(dr);
-    const xp = el('button', 'bb', 'Export season');
-    xp.title = 'Save or share your record of this season: your conversations, the comps, events and promises';
-    // Not blocked by a ceremony card: for anyone but the host those stay up
-    // until the host moves on, so the button used to do nothing for friends.
-    xp.onclick = () => { if (!compRunning) exportOnline(); };
-    roomActions.append(xp);
-    const tb = el('button', 'bb', `Tips: ${tipsEnabled() ? 'On' : 'Off'}`);
-    tb.title = "Producer's notes during your first week.";
-    tb.onclick = (e) => { e.stopPropagation(); setTipsEnabled(!tipsEnabled()); tb.textContent = `Tips: ${tipsEnabled() ? 'On' : 'Off'}`; };
-    roomActions.append(tb);
     if (!iAmEvicted()) { // the jury is out of the house
       const ga = el('button', 'bb', 'Form Alliance');
       ga.onclick = () => formAllianceFlowOnline();
@@ -870,16 +861,24 @@ function syncOnlineWorld(game) {
       roomActions.append(back);
     }
   }
-  const music = el('button', 'bb', isMusicEnabled() ? '🔊 Music' : '🔇 Music');
-  music.onclick = (e) => {
-    e.stopPropagation();
-    const on = !isMusicEnabled();
-    setMusicEnabled(on);
-    try { localStorage.setItem(ONLINE_MUSIC_KEY, on ? '1' : '0'); } catch { /* private mode */ }
-    music.textContent = on ? '🔊 Music' : '🔇 Music';
-    if (on && onlineGame?.turn) onlineMood(onlineGame, onlineGame.turn);
-  };
-  roomActions.append(music);
+  // Same settings, same order, as single player's Menu (appendSettingsItems).
+  appendSettingsItems(roomActions, {
+    music: {
+      on: isMusicEnabled,
+      toggle: () => {
+        const on = !isMusicEnabled();
+        setMusicEnabled(on);
+        try { localStorage.setItem(ONLINE_MUSIC_KEY, on ? '1' : '0'); } catch { /* private mode */ }
+        if (on && onlineGame?.turn) onlineMood(onlineGame, onlineGame.turn);
+      },
+    },
+    graphics: GRAPHICS_MENU,
+    tips: { get: tipsEnabled, set: setTipsEnabled },
+    // Not blocked by a ceremony card: for anyone but the host those stay up
+    // until the host moves on, so the button used to do nothing for friends.
+    onExport: meId && !isSpectator() ? () => { if (!compRunning) exportOnline(); } : null,
+    exportTitle: 'Save or share your record of this season: your conversations, the comps, events and promises',
+  });
   roomActions.append(leave);
   if (iAmHost()) {
     const end = el('button', 'bb danger', 'End Session');
@@ -940,6 +939,10 @@ function phaseLabelOnline(game) {
     jury_vote: 'The Jury Votes', jury_vote_result: 'The Jury Votes',
   };
   return map[k] || 'The House';
+}
+
+function genderIn(game, id) {
+  return game?.houseguests?.find((h) => h.id === id)?.gender || null;
 }
 
 function nm(game, id) {
@@ -1010,6 +1013,9 @@ function handleOnlineTurn(game) {
   const fullSig = sig + '|' + meActing;
   if (fullSig !== lastTurnSig) {
     lastTurnSig = fullSig;
+    // A new turn silences the last one's lines (Menu → Voice queues them), or
+    // finalists' answers run on over the next juror's card.
+    stopSpeaking();
     renderOnlineTurn(game, t);
   }
   syncOnlineMeeting(game);
@@ -1306,6 +1312,8 @@ function renderOnlineTurn(game, t) {
       const [f1, f2] = t.finalists;
       const body = `<p><b>${nm(game, f1)}</b> was asked: "${t.questions[f1]}"<br>→ "${t.answers[f1]}"</p>
         <p><b>${nm(game, f2)}</b> was asked: "${t.questions[f2]}"<br>→ "${t.answers[f2]}"</p>`;
+      // Spoken as in single player's finale (Menu → Voice).
+      for (const f of [f1, f2]) speak(t.answers[f], f, genderIn(game, f));
       onlineOverlay = cinematic({ kicker: `Juror: ${t.jurorName}`, title: 'Both finalists answered', bodyHtml: body });
       onlineOverlay.setActions(host ? [{ label: 'To the Vote ▶', style: 'gold', onClick: () => room.send('advanceTurn', { turnId: t?.id }) }] : [{ label: '⏳ Waiting for host…', style: '', onClick: () => {} }]);
       break;
@@ -1329,6 +1337,7 @@ function renderOnlineTurn(game, t) {
       break;
 
     case 'jury_vote_result':
+      speak(t.reasoning, t.juror, genderIn(game, t.juror));
       onlineOverlay = cinematic({ kicker: 'Vote Cast', title: `${t.jurorName} votes for ${t.voteName}`, bodyHtml: `<p class="quote">"${t.reasoning}"</p>` });
       onlineOverlay.setActions(host ? [{ label: 'Next ▶', style: 'gold', onClick: () => room.send('advanceTurn', { turnId: t?.id }) }] : [{ label: '⏳ Waiting for host…', style: '', onClick: () => {} }]);
       break;
@@ -1513,6 +1522,12 @@ function animate() {
 
 // ---------- HUD / shared ----------
 
+// Menu → Graphics, in both modes.
+const GRAPHICS_MENU = {
+  label: () => (postfx.quality >= 4 ? 'High' : postfx.quality >= 2 ? 'Balanced' : 'Fast'),
+  cycle: () => { postfx.quality = postfx.quality >= 4 ? 2 : postfx.quality >= 2 ? 0 : 4; },
+};
+
 function refresh() {
   renderHud(g, {
     onAdvance: () => advance(),
@@ -1532,10 +1547,7 @@ function refresh() {
       showExport(buildSeasonRecord(g, { version: __APP_VERSION__ }), recordFilename(g));
     },
     tips: { get: tipsEnabled, set: setTipsEnabled },
-    graphics: {
-      label: () => (postfx.quality >= 4 ? 'High' : postfx.quality >= 2 ? 'Balanced' : 'Fast'),
-      cycle: () => { postfx.quality = postfx.quality >= 4 ? 2 : postfx.quality >= 2 ? 0 : 4; },
-    },
+    graphics: GRAPHICS_MENU,
     onToggleMusic: () => {
       g.settings.musicOn = !g.settings.musicOn;
       setMusicEnabled(g.settings.musicOn);

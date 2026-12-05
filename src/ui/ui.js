@@ -197,55 +197,16 @@ export function renderHud(g, handlers) {
     socialActions.append(hm);
     btns.append(social);
   }
-  const music = el('button', 'bb', g.settings.musicOn ? '🔊 Music' : '🔇 Music');
-  music.onclick = handlers.onToggleMusic;
-  menuActions.append(music);
-  if (voiceSupported()) {
-    const vb = el('button', 'bb', isVoiceOn() ? '🗣️ Voice On' : '🤐 Voice Off');
-    vb.title = voiceQuality() === 'natural'
-      ? 'Houseguests speak their replies aloud, using this device\'s natural voices'
-      : 'Houseguests speak their replies aloud. This browser only has basic voices; Microsoft Edge and recent iPhones have more natural ones';
-    vb.onclick = () => {
-      setVoiceOn(!isVoiceOn());
-      vb.textContent = isVoiceOn() ? '🗣️ Voice On' : '🤐 Voice Off';
-    };
-    menuActions.append(vb);
-  }
-  if (handlers.graphics) {
-    const gfx = el('button', 'bb', `Graphics: ${handlers.graphics.label()}`);
-    gfx.title = 'High looks best. Balanced and Fast trade effects and sharpness for a smoother frame rate. The game lowers this by itself if it runs slowly.';
-    gfx.onclick = (e) => {
-      e.stopPropagation(); // keep the menu open so the change is visible
-      handlers.graphics.cycle();
-      gfx.textContent = `Graphics: ${handlers.graphics.label()}`;
-    };
-    menuActions.append(gfx);
-  }
-  if (handlers.tips) {
-    const tb = el('button', 'bb', `Tips: ${handlers.tips.get() ? 'On' : 'Off'}`);
-    tb.title = "Producer's notes during your first week.";
-    tb.onclick = (e) => {
-      e.stopPropagation();
-      handlers.tips.set(!handlers.tips.get());
-      tb.textContent = `Tips: ${handlers.tips.get() ? 'On' : 'Off'}`;
-    };
-    menuActions.append(tb);
-  }
-  if (handlers.onExport) {
-    const ex = el('button', 'bb', 'Export season');
-    ex.title = 'Save or share a full record of this season: conversations, comps, votes, promises';
-    ex.onclick = handlers.onExport;
-    menuActions.append(ex);
-  }
+  appendSettingsItems(menuActions, {
+    music: { on: () => g.settings.musicOn, toggle: handlers.onToggleMusic },
+    graphics: handlers.graphics,
+    tips: handlers.tips,
+    onExport: handlers.onExport,
+    exportTitle: 'Save or share a full record of this season: conversations, comps, votes, promises',
+  });
   const exit = el('button', 'bb', '🚪 Exit');
   exit.onclick = handlers.onExit;
   menuActions.append(exit);
-  const help = el('button', 'bb', 'How to play');
-  help.onclick = () => {
-    const c = cinematic({ kicker: 'Your social game', title: 'Every conversation counts.', bodyHtml: '<div class="help-steps"><p><b>01 · Build relationships</b>Click a houseguest to approach and talk. Make deals, share information, or listen.</p><p><b>02 · Fight for safety</b>Win HoH to nominate. Win the veto to change the block. Use the gold action when you are ready to advance.</p><p><b>03 · Remember the jury</b>Evicted houseguests decide the winner. Your promises and betrayals follow you to the finale.</p></div><p class="muted">Move: WASD or click · Camera: drag or Q/E · Zoom: scroll or pinch<br>Diary Room conversations are private and never affect the game.</p>' });
-    c.setActions([{ label: 'Back to the house', onClick: () => c.close() }]);
-  };
-  menuActions.prepend(help);
   btns.append(settings);
   for (const menu of [social, settings]) {
     menu.addEventListener('toggle', () => {
@@ -264,6 +225,65 @@ export function renderHud(g, handlers) {
       : '<kbd>W A S D</kbd> move <span>·</span> Click a houseguest to talk <span>·</span> Drag to orbit'
   );
   h.append(hint);
+}
+
+// The settings every player gets, in both modes, in one order: How to play,
+// Music, Voice, Graphics, Tips, Export. Single player's Menu and the online
+// Room menu both call this, so a setting added here reaches both.
+export function appendSettingsItems(menuActions, { music, graphics, tips, onExport, exportTitle } = {}) {
+  const help = el('button', 'bb', 'How to play');
+  help.onclick = () => {
+    const c = cinematic({ kicker: 'Your social game', title: 'Every conversation counts.', bodyHtml: '<div class="help-steps"><p><b>01 · Build relationships</b>Click a houseguest to approach and talk. Make deals, share information, or listen.</p><p><b>02 · Fight for safety</b>Win HoH to nominate. Win the veto to change the block. Use the gold action when you are ready to advance.</p><p><b>03 · Remember the jury</b>Evicted houseguests decide the winner. Your promises and betrayals follow you to the finale.</p></div><p class="muted">Move: WASD or click · Camera: drag or Q/E · Zoom: scroll or pinch<br>Diary Room conversations are private and never affect the game.</p>' });
+    c.setActions([{ label: 'Back to the house', onClick: () => c.close() }]);
+  };
+  menuActions.append(help);
+  if (music) {
+    const mb = el('button', 'bb', music.on() ? '🔊 Music' : '🔇 Music');
+    mb.onclick = (e) => {
+      e.stopPropagation();
+      music.toggle();
+      mb.textContent = music.on() ? '🔊 Music' : '🔇 Music';
+    };
+    menuActions.append(mb);
+  }
+  if (voiceSupported()) {
+    const vb = el('button', 'bb', isVoiceOn() ? '🗣️ Voice On' : '🤐 Voice Off');
+    vb.title = voiceQuality() === 'natural'
+      ? 'Houseguests speak their replies aloud, using this device\'s natural voices'
+      : 'Houseguests speak their replies aloud. This browser only has basic voices; Microsoft Edge and recent iPhones have more natural ones';
+    vb.onclick = (e) => {
+      e.stopPropagation();
+      setVoiceOn(!isVoiceOn());
+      vb.textContent = isVoiceOn() ? '🗣️ Voice On' : '🤐 Voice Off';
+    };
+    menuActions.append(vb);
+  }
+  if (graphics) {
+    const gfx = el('button', 'bb', `Graphics: ${graphics.label()}`);
+    gfx.title = 'High looks best. Balanced and Fast trade effects and sharpness for a smoother frame rate. The game lowers this by itself if it runs slowly.';
+    gfx.onclick = (e) => {
+      e.stopPropagation(); // keep the menu open so the change is visible
+      graphics.cycle();
+      gfx.textContent = `Graphics: ${graphics.label()}`;
+    };
+    menuActions.append(gfx);
+  }
+  if (tips) {
+    const tb = el('button', 'bb', `Tips: ${tips.get() ? 'On' : 'Off'}`);
+    tb.title = "Producer's notes during your first week.";
+    tb.onclick = (e) => {
+      e.stopPropagation();
+      tips.set(!tips.get());
+      tb.textContent = `Tips: ${tips.get() ? 'On' : 'Off'}`;
+    };
+    menuActions.append(tb);
+  }
+  if (onExport) {
+    const ex = el('button', 'bb', 'Export season');
+    if (exportTitle) ex.title = exportTitle;
+    ex.onclick = onExport;
+    menuActions.append(ex);
+  }
 }
 
 export function showToast(html, actions = []) {
