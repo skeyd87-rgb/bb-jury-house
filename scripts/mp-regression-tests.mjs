@@ -655,12 +655,14 @@ const tests = [
 ];
 
 let worker = null;
+let ran = 0;
 try {
   if (!process.env.MP_TEST_EXTERNAL_WORKER) worker = startWorker();
   await waitForWorker();
   const results = [];
   for (const test of tests) {
     console.log(`RUN ${test.name}`);
+    ran++;
     try {
       await test();
       results.push({ name: test.name, ok: true });
@@ -673,7 +675,16 @@ try {
   console.log(JSON.stringify(results, null, 2));
   const failed = results.filter((r) => !r.ok);
   process.exitCode = failed.length ? 1 : 0; // not process.exit(): the finally below must stop the worker
+} catch (error) {
+  console.error(`mp suite could not run: ${error?.message || error}`);
+  process.exitCode = 1;
 } finally {
+  // A suite that never got to run a test is a failure, not a pass: an
+  // unreachable worker once exited 0 with no output at all.
+  if (!ran) {
+    console.error('mp suite ran 0 tests');
+    process.exitCode = 1;
+  }
   // On Windows the worker runs under cmd.exe; killing that leaves wrangler and
   // workerd running, and a few test runs used up the machine's memory.
   if (worker) {
