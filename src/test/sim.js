@@ -72,7 +72,7 @@ function chatRandomly(g, n = 4) {
 }
 
 function simSeason(log) {
-  const g = newGame('Sim');
+  const g = newGame('Sim', { shuffle: true });
   let guard = 0;
   while (activeIds(g).length > 3 && guard++ < 30) {
     // HoH — outgoing HoH sits out

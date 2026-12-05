@@ -1743,7 +1743,7 @@ export class Room extends Server {
         // It used to fall back to 'You', which every client then displayed as
         // another houseguest's name — "You wins HoH" with you sitting as Marcus.
         const playerName = (newcomer.occupant && newcomer.occupantName) || 'Newcomer';
-        this.game = newGame(playerName);
+        this.game = newGame(playerName, { shuffle: true });
         await this.clearTranscripts();
         s.humanSeats = {};
         for (const seat of claimed) {

@@ -1,6 +1,6 @@
 // Touch and keyboard accessible competitions. Timers stop when each game ends.
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-function stage(root, title, description) {
+export function stage(root, title, description) {
   const box = document.createElement('section'); box.className = 'comp-box comp-wide';
   const heading = document.createElement('h2'); heading.textContent = title;
   const desc = document.createElement('p'); desc.className = 'comp-desc'; desc.textContent = description;
@@ -9,7 +9,7 @@ function stage(root, title, description) {
   box.append(heading, desc, board, status); root.append(box);
   return { box, board, status };
 }
-function tile(label, action) {
+export function tile(label, action) {
   const b = document.createElement('button'); b.className = 'challenge-tile'; b.textContent = label; b.onclick = action; return b;
 }
 

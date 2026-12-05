@@ -15,5 +15,5 @@ check({x:-8,z:2.5},{x:-3,z:2.5}); // coffee table
 check({x:7,z:-6},{x:10,z:-10.8}); // HoH bed
 const blocked={x:-6,z:2.5};recoverPosition(blocked);assert.equal(hitsWall(blocked.x,blocked.z),false);
 const projected=findPath(rooms[0],{x:-6,z:2.5});assert.ok(projected.length);assert.equal(hitsWall(projected.at(-1).x,projected.at(-1).z),false);
-assert.equal(COMP_TYPES.length,5);assert.equal(COMP_TYPES.includes('count'),false);
+assert.equal(COMP_TYPES.length,8);assert.equal(COMP_TYPES.includes('count'),false);
 console.log(`PASS ${routes} collision-free house routes, embedded-body recovery, furniture destination projection, shared five-game roster`);

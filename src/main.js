@@ -33,6 +33,7 @@ import {
   cinematic, cinematicWait, pickHouseguests, cinematicTextInput, confetti, titleScreen,
   openLiveGroupPanel, houseIntelPanel, lowerThird,
 } from './ui/ui.js';
+import { maybeCoach, tipsEnabled, setTipsEnabled } from './ui/coach.js';
 import { setMood, sting, setMusicEnabled, isMusicEnabled, stopMusic } from './audio/music.js';
 import { speak, stopSpeaking, isVoiceOn, setVoiceOn, voiceSupported } from './audio/voice.js';
 import { buildSeasonStats, archiveSeason, loadArchivedSeason, showStatsPage } from './ui/stats.js';
@@ -102,7 +103,7 @@ function showTitle() {
     onShowStats: () => showStatsPage(loadArchivedSeason()),
     onNew: (name) => {
       clearSave();
-      g = newGame(name);
+      g = newGame(name, { shuffle: true });
       startWorld();
       weekIntro();
     },
@@ -1526,6 +1527,7 @@ function refresh() {
       if (busy || document.querySelector('.cinematic')) return;
       showExport(buildSeasonRecord(g, { version: __APP_VERSION__ }), recordFilename(g));
     },
+    tips: { get: tipsEnabled, set: setTipsEnabled },
     graphics: {
       label: () => (postfx.quality >= 4 ? 'High' : postfx.quality >= 2 ? 'Balanced' : 'Fast'),
       cycle: () => { postfx.quality = postfx.quality >= 4 ? 2 : postfx.quality >= 2 ? 0 : 4; },
@@ -1538,7 +1540,12 @@ function refresh() {
     },
   });
   saveGame(g);
+  maybeCoach(g);
 }
+
+// A note that could not show at the phase change (a result card or a chat was
+// up) shows as soon as the screen is clear.
+setInterval(() => { if (g && !onlineMode && !busy) maybeCoach(g); }, 2000);
 
 // What the nameplates and timecode need, from whichever game is live. Online
 // play tracks progress by turn kind rather than phase, and has no proactive
